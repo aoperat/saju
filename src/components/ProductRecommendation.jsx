@@ -10,7 +10,7 @@ import { PRICE_RANGES, getPriceFilter, DEFAULT_FILTERS } from "../data/productCa
 import { calculateRecommendationScore, getCurrentSeason, SEASON_NAME } from "../utils/recommendationEngine.js";
 import { useWishlist } from "../hooks/useWishlist.js";
 import ProductBadge from "./ProductBadge.jsx";
-import { SAMPLE_PRODUCTS, productThumb } from "../data/sampleProducts.js";
+import { CURATED_PRODUCTS, productThumb } from "../data/sampleProducts.js";
 import { ELEMENT_HEX } from "./motion/shared.js";
 import "./motion/cosmos.css";
 
@@ -131,15 +131,13 @@ const ProductRecommendation = ({ weakElements, elementPercentages = {} }) => {
       )
     : null;
 
-  // DB 에서 가져온 상품이 없으면 샘플 아이템을 보여 준다
-  const usingSamples = currentProducts.length === 0;
-  const shown = usingSamples ? SAMPLE_PRODUCTS[activeTab] || [] : currentProducts;
+  // DB 에서 가져온 상품이 없으면 직접 고른 기본 추천 상품을 목록으로 보여 준다
+  const usingCurated = currentProducts.length === 0;
+  const shown = usingCurated ? CURATED_PRODUCTS[activeTab] || [] : currentProducts;
 
   const card = (product) => {
-    const Body = product.is_sample ? "div" : "a";
-    const linkProps = product.is_sample
-      ? {}
-      : { href: product.coupang_url, target: "_blank", rel: "noopener noreferrer" };
+    const Body = "a";
+    const linkProps = { href: product.coupang_url, target: "_blank", rel: "noopener noreferrer" };
     return (
       <div className="group rz-item mg-tilt" style={{ "--rz-el": ELEMENT_HEX[activeTab] }}>
         <Body {...linkProps} className="rz-item-body">
@@ -156,7 +154,6 @@ const ProductRecommendation = ({ weakElements, elementPercentages = {} }) => {
           <div className="min-w-0 flex-1">
             <p className="rz-item-meta">
               {product.category && <span>{product.category}</span>}
-              {product.is_sample && <em>SAMPLE</em>}
             </p>
             <h4 className="rz-item-name">{product.name}</h4>
             <p className="rz-item-desc">{product.description}</p>
@@ -165,24 +162,21 @@ const ProductRecommendation = ({ weakElements, elementPercentages = {} }) => {
                 <s>{formatPrice(product.original_price)}</s>
               )}
               {formatPrice(product.price)}
-              {product.is_sample && <small>예시 가격</small>}
             </p>
           </div>
         </Body>
-        {!product.is_sample && (
-          <div className="rz-item-side">
-            <ProductBadge product={product} element={activeTab} />
-            <button
-              onClick={() => toggleWishlist(product.id)}
-              className={`rz-heart ${isWishlisted(product.id) ? "is-on" : ""}`}
-              aria-label={isWishlisted(product.id) ? "찜 해제" : "찜하기"}
-            >
-              <svg className="w-5 h-5" fill={isWishlisted(product.id) ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
-              </svg>
-            </button>
-          </div>
-        )}
+        <div className="rz-item-side">
+          <ProductBadge product={product} element={activeTab} />
+          <button
+            onClick={() => toggleWishlist(product.id)}
+            className={`rz-heart ${isWishlisted(product.id) ? "is-on" : ""}`}
+            aria-label={isWishlisted(product.id) ? "찜 해제" : "찜하기"}
+          >
+            <svg className="w-5 h-5" fill={isWishlisted(product.id) ? "currentColor" : "none"} stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.6} d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" />
+            </svg>
+          </button>
+        </div>
       </div>
     );
   };
@@ -231,7 +225,7 @@ const ProductRecommendation = ({ weakElements, elementPercentages = {} }) => {
             {ELEMENT_INFO[activeTab]?.hanja} · {ELEMENT_RECOMMENDATION_MESSAGE[activeTab]} 아이템
           </p>
 
-          {usingSamples ? (
+          {usingCurated ? (
             <div className="rz-items">{shown.map((p) => <div key={p.id}>{card(p)}</div>)}</div>
           ) : (
             <div className="relative">
@@ -273,9 +267,8 @@ const ProductRecommendation = ({ weakElements, elementPercentages = {} }) => {
       )}
 
       <p className="rz-fine mt-6">
-        {usingSamples
-          ? "샘플 아이템입니다. 실제 판매 상품이나 구매 링크가 아니며 가격은 예시입니다."
-          : "이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다."}
+        이 포스팅은 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.
+        가격은 조회 시점 기준이며 쿠팡에서 달라질 수 있습니다.
       </p>
     </div>
   );
