@@ -42,3 +42,8 @@ lerna-debug.log*
 
 # Debug
 .cursor/debug.log
+# 받은 풀이 저장소(로컬)
+.data/
+
+# 에이전트 도구 상태 파일(로컬)
+.omc/

@@ -7,25 +7,25 @@ export const AGE_GROUP_CONFIG = {
     fortunes: [
       {
         key: "성장운",
-        icon: "🌒",
+        icon: "長",
         color: "from-emerald-800/60 to-green-900/60",
         borderColor: "border-emerald-600/40",
       },
       {
         key: "건강운",
-        icon: "☯",
+        icon: "健",
         color: "from-red-800/60 to-rose-900/60",
         borderColor: "border-red-600/40",
       },
       {
         key: "학습운",
-        icon: "📒",
+        icon: "學",
         color: "from-yellow-800/60 to-amber-900/60",
         borderColor: "border-yellow-600/40",
       },
       {
         key: "재능운",
-        icon: "✧",
+        icon: "才",
         color: "from-purple-800/60 to-violet-900/60",
         borderColor: "border-purple-600/40",
       },
@@ -69,7 +69,7 @@ export const AGE_GROUP_CONFIG = {
       },
       {
         key: "건강운",
-        icon: "☯",
+        icon: "健",
         color: "from-red-800/60 to-orange-900/60",
         borderColor: "border-red-600/40",
       },
@@ -192,7 +192,7 @@ export const AGE_GROUP_CONFIG = {
       },
       {
         key: "건강운",
-        icon: "☯",
+        icon: "健",
         color: "from-red-800/60 to-pink-900/60",
         borderColor: "border-red-600/40",
       },
@@ -225,7 +225,7 @@ export const AGE_GROUP_CONFIG = {
     fortunes: [
       {
         key: "건강운",
-        icon: "☯",
+        icon: "健",
         color: "from-red-800/60 to-pink-900/60",
         borderColor: "border-red-600/40",
       },

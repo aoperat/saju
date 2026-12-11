@@ -1,0 +1,422 @@
+/* 모션 그래픽 전용 스타일 (mg- 접두사) */
+
+@keyframes mg-spin {
+  to { transform: rotate(360deg); }
+}
+@keyframes mg-spin-rev {
+  to { transform: rotate(-360deg); }
+}
+@keyframes mg-fadein {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes mg-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+/* ── 1. 로딩: 감정 의식 ─────────────────────────── */
+.mg-ritual-ring-a { animation: mg-spin 70s linear infinite; }
+.mg-ritual-ring-b { animation: mg-spin-rev 50s linear infinite; }
+.mg-ritual-core { animation: mg-spin 14s linear infinite; }
+
+.mg-glyph {
+  fill: rgba(245, 158, 11, 0.38);
+  transition: fill 0.5s, filter 0.5s;
+}
+.mg-glyph.is-on {
+  fill: var(--c);
+  filter: drop-shadow(0 0 5px var(--c));
+}
+
+.mg-comet {
+  opacity: 0;
+  transition: opacity 0.8s;
+  animation: mg-spin 2.8s linear infinite;
+}
+.mg-comet.is-on { opacity: 0.9; }
+
+.mg-core-glow {
+  opacity: 0.2;
+  transition: opacity 1s;
+}
+.mg-core-glow.is-on { animation: mg-breathe 1.6s ease-in-out infinite; }
+@keyframes mg-breathe {
+  0%, 100% { opacity: 0.2; }
+  50% { opacity: 0.65; }
+}
+
+.mg-slot { transition: border-color 0.6s, background-color 0.6s; }
+.mg-slot.is-landed { animation: mg-flash 0.7s ease-out both; }
+@keyframes mg-flash {
+  0% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.7); }
+  100% { box-shadow: 0 0 0 14px rgba(251, 191, 36, 0); }
+}
+
+.mg-land {
+  display: block;
+  transition: color 0.8s;
+  animation: mg-land 0.55s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  animation-delay: var(--d, 0s);
+}
+@keyframes mg-land {
+  0% { opacity: 0; transform: translateY(-70px) scale(1.9); filter: blur(6px); }
+  60% { opacity: 1; filter: blur(0); }
+  100% { opacity: 1; transform: none; filter: none; }
+}
+
+.mg-chip {
+  opacity: 0;
+  transform: scale(0.4);
+  transition: opacity 0.4s, transform 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.3);
+  transition-delay: var(--d, 0s);
+}
+.mg-chip.is-on { opacity: 1; transform: none; }
+
+.mg-step-text { animation: mg-step 0.5s ease-out both; }
+@keyframes mg-step {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* ── 2. 사주팔자 기둥 등장 ───────────────────────── */
+.mg-pillar {
+  animation: mg-rise 0.6s ease-out both;
+  animation-delay: var(--d, 0s);
+}
+@keyframes mg-rise {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: none; }
+}
+
+.mg-ink {
+  display: inline-block;
+  position: relative;
+  animation: mg-ink 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) both;
+  animation-delay: calc(var(--d, 0s) + var(--o, 0.2s));
+}
+@keyframes mg-ink {
+  0% { opacity: 0; clip-path: inset(0 0 100% 0); filter: blur(5px); transform: translateY(-6px); }
+  100% { opacity: 1; clip-path: inset(-20%); filter: none; transform: none; }
+}
+
+.mg-bleed {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 60px;
+  height: 60px;
+  margin: -30px 0 0 -30px;
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--c) 0%, transparent 68%);
+  pointer-events: none;
+  animation: mg-bleed 1.4s ease-out both;
+  animation-delay: calc(var(--d, 0s) + var(--o, 0.2s) + 0.25s);
+}
+@keyframes mg-bleed {
+  0% { opacity: 0; transform: scale(0.2); }
+  35% { opacity: 0.55; }
+  100% { opacity: 0.18; transform: scale(1.5); }
+}
+
+.mg-fade {
+  animation: mg-fadein 0.5s ease-out both;
+  animation-delay: calc(var(--d, 0s) + var(--o, 0.2s) + 0.45s);
+}
+
+/* ── 3. 오행 흐름 다이어그램 ─────────────────────── */
+.mg-flow .mg-edge {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+}
+.mg-flow.is-in .mg-edge {
+  animation: mg-draw 0.7s ease-out forwards;
+  animation-delay: var(--d, 0s);
+}
+
+.mg-flow .mg-spark {
+  opacity: 0;
+  stroke-dasharray: 0.09 0.91;
+  transition: opacity 0.6s 1.2s;
+}
+.mg-flow.is-in .mg-spark {
+  opacity: 1;
+  animation: mg-travel 2.4s linear infinite;
+  animation-delay: var(--d, 0s);
+}
+@keyframes mg-travel {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.mg-flow .mg-ke {
+  opacity: 0;
+  stroke-dasharray: 3 5;
+  transition: opacity 1s 1.4s;
+}
+.mg-flow.is-in .mg-ke {
+  opacity: 0.22;
+  animation: mg-dash 6s linear infinite;
+}
+@keyframes mg-dash {
+  to { stroke-dashoffset: -64; }
+}
+
+.mg-node {
+  opacity: 0;
+  transform: scale(0.2);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mg-flow.is-in .mg-node {
+  animation: mg-pop 0.6s cubic-bezier(0.2, 0.9, 0.25, 1.35) forwards;
+  animation-delay: var(--d, 0s);
+}
+@keyframes mg-pop {
+  to { opacity: 1; transform: none; }
+}
+
+.mg-node-body {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.7s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+
+.mg-weak-ring { animation: mg-blink 1.8s ease-in-out infinite; }
+@keyframes mg-blink {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 0.9; }
+}
+
+.mg-strong-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mg-halo 2.6s ease-in-out infinite;
+}
+@keyframes mg-halo {
+  0%, 100% { opacity: 0.16; transform: scale(1); }
+  50% { opacity: 0.38; transform: scale(1.18); }
+}
+
+.mg-fill-ring {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: mg-draw 0.9s ease-out forwards;
+}
+
+/* ── 4. 대운 타임라인 ───────────────────────────── */
+.mg-tl-progress { transition: height 0.25s linear; }
+
+.mg-tl-item {
+  opacity: 0.28;
+  transform: translateX(14px);
+  transition: opacity 0.6s, transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.mg-tl-item.is-on { opacity: 1; transform: none; }
+
+.mg-tl-dot { transition: background-color 0.5s, border-color 0.5s, box-shadow 0.5s; }
+
+.mg-tl-ping { animation: mg-ping 1.8s ease-out infinite; }
+@keyframes mg-ping {
+  0% { transform: scale(1); opacity: 0.8; }
+  100% { transform: scale(2.8); opacity: 0; }
+}
+
+/* ── 5. 스크롤 등장 ─────────────────────────────── */
+.mg-reveal {
+  opacity: 0;
+  transform: translateY(30px) scale(0.97);
+  transition: opacity 0.7s ease-out, transform 0.9s cubic-bezier(0.2, 1.15, 0.3, 1);
+}
+.mg-reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── 6. 키네틱 타이포 ───────────────────────────── */
+.mg-kinetic-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: bottom;
+  padding: 0.1em 0;
+}
+.mg-kinetic-part {
+  display: inline-block;
+  animation: mg-kin-up 0.7s cubic-bezier(0.2, 0.9, 0.2, 1) both;
+}
+@keyframes mg-kin-up {
+  from { transform: translateY(115%); }
+  to { transform: none; }
+}
+.mg-kinetic-part.is-punch { animation-name: mg-kin-punch; }
+@keyframes mg-kin-punch {
+  0% { opacity: 0; transform: translateY(60%) scale(1.7); filter: blur(4px); }
+  60% { opacity: 1; filter: none; }
+  100% { opacity: 1; transform: none; }
+}
+.mg-kinetic-mask.is-open { overflow: visible; }
+.mg-title .mg-kinetic-mask:nth-child(odd) { color: #fbbf24; }
+.mg-title .mg-kinetic-mask:nth-child(even) { color: #fcd34d; }
+
+.mg-fade-late { animation: mg-fadein 0.7s ease-out both; }
+
+/* ── 7. 로고 리빌의 임팩트 (번쩍인다) ───────────── */
+.mg-impact {
+  animation: mg-impact 0.9s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+@keyframes mg-impact {
+  0% { transform: scale(1); filter: none; }
+  25% { transform: scale(1.08); filter: brightness(1.9) drop-shadow(0 0 14px rgba(252, 211, 77, 0.9)); }
+  100% { transform: scale(1); filter: drop-shadow(0 0 5px rgba(252, 211, 77, 0.35)); }
+}
+.mg-impact-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 46%;
+  height: 46%;
+  margin: -23% 0 0 -23%;
+  border: 2px solid #fcd34d;
+  border-radius: 50%;
+  opacity: 0;
+  pointer-events: none;
+  animation: mg-ring 1s ease-out both;
+}
+@keyframes mg-ring {
+  0% { opacity: 0.9; transform: scale(0.6); }
+  100% { opacity: 0; transform: scale(2.3); }
+}
+
+/* 결과 화면으로 넘어올 때 한 번 번쩍 */
+.mg-flash-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 45%, rgba(245, 198, 106, 0.32), rgba(245, 198, 106, 0) 60%);
+  animation: mg-flash-out 0.9s ease-out both;
+}
+@keyframes mg-flash-out {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+/* ── 8. 육십갑자 띠 (Marquee) ───────────────────── */
+.mg-marquee {
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 18%, #000 82%, transparent);
+}
+.mg-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: mg-marquee 80s linear infinite;
+}
+.mg-marquee-group {
+  display: flex;
+  gap: 1.4em;
+  padding-right: 1.4em;
+  white-space: nowrap;
+}
+@keyframes mg-marquee {
+  to { transform: translateX(-50%); }
+}
+
+/* ── 9. 스크롤 진행선과 패럴랙스 ─────────────────── */
+.mg-scroll-bar {
+  transform-origin: left center;
+  background: linear-gradient(90deg, #92400e, #f59e0b, #fde68a);
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.7);
+}
+.mg-parallax-a { transform: translateY(calc(var(--mg-scroll, 0) * -0.06px)) rotate(calc(var(--mg-scroll, 0) * 0.02deg)); }
+.mg-parallax-b { transform: translateY(calc(var(--mg-scroll, 0) * -0.14px)) rotate(calc(var(--mg-scroll, 0) * -0.03deg)); }
+.mg-parallax-c { transform: translateY(calc(var(--mg-scroll, 0) * -0.22px)) rotate(calc(var(--mg-scroll, 0) * 0.04deg)); }
+
+/* ── 10. 자막 바: 카드 제목이 왼쪽에서 닦이며 나타난다 ── */
+.mg-reveal h3 {
+  clip-path: inset(0 100% 0 0);
+}
+.mg-reveal.is-in h3 {
+  animation: mg-wipe 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) 0.2s both;
+}
+@keyframes mg-wipe {
+  from { clip-path: inset(0 100% 0 0); transform: translateX(-10px); }
+  to { clip-path: inset(0 -5% 0 -5%); transform: none; }
+}
+
+/* ── 11. 마이크로 인터랙션 ───────────────────────── */
+.mg-btn {
+  transition: transform 0.4s cubic-bezier(0.2, 1.7, 0.4, 1), box-shadow 0.3s, filter 0.3s;
+}
+.mg-btn:hover { filter: brightness(1.08); }
+.mg-btn:active {
+  transform: scale(0.96);
+  transition-duration: 0.08s;
+}
+
+.mg-shine {
+  position: relative;
+  overflow: hidden;
+}
+.mg-shine::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transform: skewX(-18deg);
+  animation: mg-shine 3.6s ease-in-out infinite;
+  pointer-events: none;
+}
+@keyframes mg-shine {
+  0%, 55% { left: -60%; }
+  100% { left: 130%; }
+}
+
+.mg-select-pop { animation: mg-select-pop 0.4s cubic-bezier(0.2, 1.6, 0.4, 1); }
+@keyframes mg-select-pop {
+  0% { transform: scale(0.88); }
+  100% { transform: scale(1); }
+}
+
+.mg-field { transition: box-shadow 0.3s, border-color 0.3s; }
+.mg-field:focus {
+  box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.12), 0 0 26px rgba(245, 158, 11, 0.2);
+}
+
+.mg-lift { transition: transform 0.35s cubic-bezier(0.2, 1.5, 0.4, 1), border-color 0.3s; }
+.mg-lift:hover { transform: translateY(-3px); }
+
+/* ── 12. 상품 카드: 실루엣에서 밝아지고, 올리면 기운다 ── */
+.mg-tilt {
+  transition: transform 0.45s cubic-bezier(0.2, 1.3, 0.4, 1), box-shadow 0.4s;
+  transform-style: preserve-3d;
+}
+.mg-tilt:hover {
+  transform: perspective(700px) rotateX(3deg) rotateY(-4deg) translateY(-3px);
+  box-shadow: 14px 18px 30px rgba(0, 0, 0, 0.45), -1px -1px 0 rgba(252, 211, 77, 0.35);
+}
+.mg-silhouette { animation: mg-silhouette 1.4s ease-out both; }
+@keyframes mg-silhouette {
+  0% { filter: brightness(0) drop-shadow(0 0 6px rgba(252, 211, 77, 0.8)); }
+  55% { filter: brightness(0.25) drop-shadow(0 0 6px rgba(252, 211, 77, 0.8)); }
+  100% { filter: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-reveal h3 { clip-path: none; animation: none !important; }
+  .mg-parallax-a, .mg-parallax-b, .mg-parallax-c { transform: none; }
+  .mg-shine::after, .mg-impact-ring { display: none; }
+}
+
+/* 움직임 줄이기 설정을 켠 사용자는 최종 상태만 보여준다 */
+@media (prefers-reduced-motion: reduce) {
+  [class*="mg-"] {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+  }
+}

@@ -1,3 +1,13 @@
+// --- 에러 타입 정의 ---
+export const API_ERROR = {
+  QUOTA_EXCEEDED: 'QUOTA_EXCEEDED',    // 할당량 초과 (429)
+  RATE_LIMIT: 'RATE_LIMIT',            // 요청 제한
+  INVALID_KEY: 'INVALID_KEY',          // API 키 오류 (401)
+  SERVER_ERROR: 'SERVER_ERROR',        // 서버 오류 (500)
+  NETWORK_ERROR: 'NETWORK_ERROR',      // 네트워크 오류
+  UNKNOWN: 'UNKNOWN',                  // 알 수 없는 오류
+};
+
 // --- OpenAI API 호출 ---
 export const callOpenAI = async (prompt) => {
   const isDev = import.meta.env.DEV;
@@ -45,13 +55,22 @@ export const callOpenAI = async (prompt) => {
 
     if (!response.ok) {
       console.error("OpenAI API Error:", data);
-      return null;
+
+      // HTTP 상태 코드에 따른 에러 분류
+      if (response.status === 429) {
+        return { error: API_ERROR.QUOTA_EXCEEDED };
+      } else if (response.status === 401) {
+        return { error: API_ERROR.INVALID_KEY };
+      } else if (response.status >= 500) {
+        return { error: API_ERROR.SERVER_ERROR };
+      }
+      return { error: API_ERROR.UNKNOWN };
     }
 
-    return data.choices[0].message.content;
+    return { content: data.choices[0].message.content };
   } catch (error) {
     console.error("OpenAI API Error:", error);
-    return null;
+    return { error: API_ERROR.NETWORK_ERROR };
   }
 };
 
