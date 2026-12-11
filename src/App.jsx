@@ -16,6 +16,9 @@ import CountUp from "./components/motion/CountUp.jsx";
 import Cosmos from "./components/motion/Cosmos.jsx";
 import { useRevealChildren, ELEMENT_HEX } from "./components/motion/shared.js";
 
+// 물건 추천(쿠팡 파트너스) 영역 표시 여부. 다시 보이게 하려면 true 로 바꾼다.
+const SHOW_SHOP = false;
+
 // 네 기둥이 모두 자리에 꽂히는 연출을 보여주기 위한 계산 장면 길이
 const MIN_LOADING_MS = 4400;
 
@@ -672,9 +675,10 @@ const App = () => {
             </section>
 
             <section className="cz-scene" data-cosmos="elements" data-reveal-group>
+            {/* 부족한 오행 제품 추천 — SHOW_SHOP 이 꺼져 있으면 통째로 숨긴다 */}
+            {SHOW_SHOP && (<>
               <p className="cz-mark"><b>05</b><strong>補</strong><span>모자란 기운 채우기</span></p>
               <div className="cz-window" data-no-reveal aria-hidden="true" />
-            {/* 부족한 오행 제품 추천 */}
             <ProductRecommendation
               weakElements={analysisResult.weakElements}
               elementPercentages={
@@ -684,6 +688,7 @@ const App = () => {
                 }, {})
               }
             />
+            </>)}
 
             {/* 하단 버튼 영역 */}
             <div className="space-y-3 pt-4">
