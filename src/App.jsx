@@ -251,7 +251,7 @@ const App = () => {
   const isLunar = formData.calendarType === "음력";
   const selectClass = "fz-input fz-select";
 
-  // 풀이 항목(topic) → {text, sourceIds}
+  // 풀이 항목(topic) → {headline, text, basis, sourceIds} (옛 풀이는 text, sourceIds 만 있다)
   const ai =
     reading.status === "done"
       ? Object.fromEntries(reading.data.observations.map((o) => [o.topic, o]))
@@ -584,8 +584,24 @@ const App = () => {
             {reading.status === "done" && (
               <article className="rz-card rz-lead">
                 <p className="rz-kicker"><b>總</b> 종합</p>
-                <p className="rz-lead-text">{reading.data.summary}</p>
-                <Cited item={ai["종합운"]} sources={sources} className="rz-body" />
+                {reading.data.summaryHeadline ? (
+                  <>
+                    {/* 새 풀이: 한 줄 결론 + 쉬운 설명, 그 아래 종합운 */}
+                    <p className="rz-lead-text">{reading.data.summaryHeadline}</p>
+                    <p className="rz-body">{reading.data.summary}</p>
+                    {ai["종합운"] && (
+                      <div className="rz-sub">
+                        <Cited item={ai["종합운"]} sources={sources} className="rz-body" />
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {/* 옛 풀이(전에 저장한 것): 예전 모양 그대로 */}
+                    <p className="rz-lead-text">{reading.data.summary}</p>
+                    <Cited item={ai["종합운"]} sources={sources} className="rz-body" />
+                  </>
+                )}
               </article>
             )}
 

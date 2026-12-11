@@ -129,32 +129,56 @@ export const ReadingGate = ({ status, message, onRequest, glyphs }) => {
   );
 };
 
-/** 풀이 한 단락 + 근거 표시 */
-export const Cited = ({ item, sources, className = "text-sm text-stone-300 leading-relaxed" }) => {
-  if (!item) return null;
-  const cited = item.sourceIds
+/** 근거 배지: 인용한 원전 구절로 가는 링크, 없으면 ‘근거 없음’ */
+const CiteBadges = ({ item, sources }) => {
+  const cited = (item.sourceIds ?? [])
     .map((id) => sources.findIndex((s) => s.sourceId === id))
     .filter((i) => i >= 0);
   return (
+    <p className="mt-2 flex flex-wrap gap-1.5">
+      {cited.length > 0 ? (
+        cited.map((i) => (
+          <a
+            key={i}
+            href={`#source-${i + 1}`}
+            className="rz-cite"
+          >
+            근거 {i + 1} · {sources[i].work} {sources[i].section}
+          </a>
+        ))
+      ) : (
+        <span className="rz-cite is-none">
+          원전 근거 없음 · 일반적인 해석
+        </span>
+      )}
+    </p>
+  );
+};
+
+/**
+ * 풀이 한 항목.
+ * - 새 풀이(headline 있음): 한 줄 결론을 굵게, 쉬운 설명을 본문으로, 용어·원전 근거는 ‘왜 이렇게 보나요?’로 접어 둔다.
+ * - 옛 풀이(headline 없음: 전에 저장한 풀이, 브라우저 기록): 단락과 근거 배지를 예전처럼 그대로 보여 준다.
+ */
+export const Cited = ({ item, sources, className = "text-sm text-stone-300 leading-relaxed" }) => {
+  if (!item) return null;
+  if (!item.headline) {
+    return (
+      <div>
+        <p className={className}>{item.text}</p>
+        <CiteBadges item={item} sources={sources} />
+      </div>
+    );
+  }
+  return (
     <div>
+      <p className="rz-headline">{item.headline}</p>
       <p className={className}>{item.text}</p>
-      <p className="mt-2 flex flex-wrap gap-1.5">
-        {cited.length > 0 ? (
-          cited.map((i) => (
-            <a
-              key={i}
-              href={`#source-${i + 1}`}
-              className="rz-cite"
-            >
-              근거 {i + 1} · {sources[i].work} {sources[i].section}
-            </a>
-          ))
-        ) : (
-          <span className="rz-cite is-none">
-            원전 근거 없음 · 일반적인 해석
-          </span>
-        )}
-      </p>
+      <details className="rz-why">
+        <summary>왜 이렇게 보나요?</summary>
+        {item.basis && <p className="rz-why-text">{item.basis}</p>}
+        <CiteBadges item={item} sources={sources} />
+      </details>
     </div>
   );
 };
