@@ -487,8 +487,50 @@ a.rz-cite:hover { background: rgba(245, 198, 106, 0.18); }
 }
 .rz-ask-ask b { flex: none; font-size: 20px; line-height: 1.4; color: var(--cz-gold); }
 .rz-ask-ask span { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; }
-.rz-ask-wait { align-self: flex-start; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; font-size: 14px; color: var(--cz-mute); background: var(--rz-ask-ink); }
-.rz-ask-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--cz-gold); animation: rz-breathe 1.4s ease-in-out infinite; }
+/* 답을 기다리는 카드: 도는 금선 안의 붓 글자, 바뀌는 단계 글, 빛이 지나가는 글줄 자리 */
+.rz-ask-wait { display: flex; flex-direction: column; gap: 18px; scroll-margin-top: 76px; animation: rz-ask-rise 0.45s ease-out both; }
+.rz-ask-wait-head { display: flex; align-items: center; gap: 16px; }
+.rz-ask-wait-seal { position: relative; flex: none; width: 56px; height: 56px; display: grid; place-items: center; }
+.rz-ask-wait-seal b { font-size: 22px; font-weight: 800; color: var(--cz-gold-hi); text-shadow: 0 0 18px var(--cz-gold); animation: rz-breathe 2.6s ease-in-out infinite; }
+.rz-ask-wait-seal .rz-ring { inset: 3px; }
+.rz-ask-wait-seal .rz-ring.is-2 { inset: -3px; }
+.rz-ask-wait-text { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.rz-ask-wait-step { font-size: 15px; line-height: 1.6; color: #fff; word-break: keep-all; animation: rz-ask-rise 0.5s ease-out both; }
+.rz-ask-wait-text small { font-size: 12px; color: var(--cz-mute); }
+.rz-ask-wait-dots { display: inline-flex; gap: 4px; margin-right: 8px; vertical-align: middle; }
+.rz-ask-wait-dots i { width: 5px; height: 5px; border-radius: 50%; background: var(--cz-gold); animation: rz-ask-hop 1.2s ease-in-out infinite; }
+.rz-ask-wait-dots i:nth-child(2) { animation-delay: 0.15s; }
+.rz-ask-wait-dots i:nth-child(3) { animation-delay: 0.3s; }
+.rz-ask-wait-lines { display: flex; flex-direction: column; gap: 10px; }
+.rz-ask-wait-lines i {
+  height: 11px; border-radius: 6px;
+  background: linear-gradient(100deg, rgba(245, 198, 106, 0.07) 30%, rgba(245, 198, 106, 0.28) 50%, rgba(245, 198, 106, 0.07) 70%);
+  background-size: 220% 100%; animation: rz-ask-sheen 1.8s linear infinite;
+}
+.rz-ask-wait-lines i:nth-child(1) { width: 62%; height: 15px; }
+.rz-ask-wait-lines i:nth-child(2) { width: 96%; animation-delay: 0.2s; }
+.rz-ask-wait-lines i:nth-child(3) { width: 78%; animation-delay: 0.4s; }
+@keyframes rz-ask-rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes rz-ask-hop { 0%, 60%, 100% { transform: translateY(0); opacity: 0.4; } 30% { transform: translateY(-4px); opacity: 1; } }
+@keyframes rz-ask-sheen { from { background-position: 100% 0; } to { background-position: -120% 0; } }
+
+/* 지금 주제와, 덮어 둔 다른 주제의 대화 */
+.rz-ask-now { display: flex; align-items: center; gap: 12px; font-size: 13px; color: var(--cz-mute); }
+.rz-ask-now b { margin-left: 4px; font-size: 14px; color: var(--cz-gold); }
+.rz-ask-threads { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.rz-ask-threads .rz-ask-follow-title { padding: 0; background: none; }
+.rz-ask-threads ul { display: flex; flex-direction: column; gap: 8px; }
+.rz-ask-thread {
+  display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; text-align: left;
+  border-radius: 12px; border: 1px solid rgba(255, 255, 255, 0.08); background: rgba(255, 255, 255, 0.02);
+  color: var(--cz-text); cursor: pointer; transition: border-color 0.2s ease, background 0.2s ease;
+}
+.rz-ask-thread:hover, .rz-ask-thread:focus-visible { border-color: var(--cz-gold); background: rgba(245, 198, 106, 0.07); outline: none; }
+.rz-ask-thread:disabled { opacity: 0.4; cursor: not-allowed; }
+.rz-ask-thread .rz-ask-topic-body { flex: 1; }
+.rz-ask-thread .rz-ask-topic-body small { margin-left: 6px; font-size: 11px; font-weight: 400; color: var(--cz-mute); }
+.rz-ask-thread .rz-ask-topic-body span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.rz-ask-thread-go { flex: none; font-size: 12px; color: var(--cz-gold); }
 
 .rz-ask-memory { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: var(--rz-ask-ink); border: 1px solid rgba(255, 255, 255, 0.07); }
 .rz-ask-memory-title { font-family: var(--cz-mono); font-size: 10.5px; letter-spacing: 0.2em; color: var(--cz-mute); }
@@ -593,7 +635,7 @@ a.rz-cite:hover { background: rgba(245, 198, 106, 0.18); }
   .rz-ask-topic-body span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .rz-ask-dot { animation: none; }
+  .rz-ask-wait, .rz-ask-wait-step, .rz-ask-wait-seal b, .rz-ask-wait-seal .rz-ring, .rz-ask-wait-dots i, .rz-ask-wait-lines i { animation: none; }
 }
 
 /* ───── 한 해 리포트 (年運) ───── */

@@ -175,6 +175,56 @@ const AnswerCard = ({ reply, sources, almanac, compat, cardRef }) => (
   </article>
 );
 
+// 기다리는 동안 보여 줄 단계(초, 글). 실제 서버 진행과 맞춘 것이 아니라 걸리는 시간에 맞춘 안내다.
+const WAIT_STEPS = [
+  [0, "사주 여덟 글자를 다시 펼치는 중"],
+  [4, "옛 책에서 맞는 대목을 찾는 중"],
+  [9, "풀이를 쓰는 중"],
+  [22, "글을 다듬는 중"],
+];
+
+/** 답을 기다리는 동안: 답 카드 자리에 붓이 도는 표시와 단계 글, 글줄 자리 표시를 둔다 */
+const WaitCard = ({ cardRef }) => {
+  const [sec, setSec] = useState(0);
+  useEffect(() => {
+    const from = Date.now();
+    const id = setInterval(() => setSec(Math.floor((Date.now() - from) / 1000)), 500);
+    return () => clearInterval(id);
+  }, []);
+  const step = WAIT_STEPS.reduce((acc, [t, label]) => (sec >= t ? label : acc), WAIT_STEPS[0][1]);
+  return (
+    <div className="rz-card rz-ask-wait" role="status" ref={cardRef}>
+      <div className="rz-ask-wait-head">
+        <span className="rz-ask-wait-seal" aria-hidden="true">
+          <i className="rz-ring" />
+          <i className="rz-ring is-2" />
+          <b>筆</b>
+        </span>
+        <p className="rz-ask-wait-text">
+          <span key={step} className="rz-ask-wait-step">
+            {step}
+          </span>
+          <small>
+            <span className="rz-ask-wait-dots" aria-hidden="true">
+              <i />
+              <i />
+              <i />
+            </span>
+            보통 10–30초 걸립니다
+          </small>
+        </p>
+      </div>
+      <div className="rz-ask-wait-lines" aria-hidden="true">
+        <i />
+        <i />
+        <i />
+      </div>
+    </div>
+  );
+};
+
+const topicOf = (key) => CONSULT_TOPICS.find((t) => t.key === key);
+
 const YEARS = Array.from({ length: SUPPORTED_YEARS.max - SUPPORTED_YEARS.min + 1 }, (_, i) => SUPPORTED_YEARS.max - i);
 const EMPTY_PARTNER = { calendarType: "양력", year: "", month: "", day: "", time: "", timeUnknown: false, isLeapMonth: false };
 
@@ -305,7 +355,7 @@ const Consult = ({ chart }) => {
   const [error, setError] = useState("");
   const [locked, setLocked] = useState(false); // 오늘 한도 초과
   const [quota, setQuota] = useState(null);
-  const [showTopics, setShowTopics] = useState(true);
+  const [threads, setThreads] = useState([]); // 잠시 덮어 둔 다른 주제의 대화. 지금 보는 대화는 여기에 없다.
   const [partner, setPartner] = useState(null); // {request: {pillars, uncertaintyCodes}, label}
   const [relation, setRelation] = useState(null); // 두 사람의 사이(고르지 않아도 된다)
   const [editPartner, setEditPartner] = useState(false);
@@ -313,6 +363,8 @@ const Consult = ({ chart }) => {
   const rootRef = useRef(null);
   const inputRef = useRef(null);
   const lastAnswerRef = useRef(null);
+  const waitRef = useRef(null);
+  const threadSeq = useRef(0);
   const abortRef = useRef(null);
   const seq = useRef(0);
   const scrollTo = useRef(false);
@@ -363,13 +415,20 @@ const Consult = ({ chart }) => {
   // 화면을 떠나거나 명식이 바뀌면(key 가 달라져 다시 만들어진다) 진행 중인 요청을 버린다
   useEffect(() => () => abortRef.current?.abort(), []);
 
-  // 입력창 높이: 1~3줄
+  // 입력창 높이: 1~3줄 (기다리는 동안에는 입력칸이 없다가 다시 생긴다)
   useLayoutEffect(() => {
     const el = inputRef.current;
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
-  }, [text]);
+  }, [text, busy]);
+
+  // 보내면 입력칸이 사라지므로, 기다리는 표시가 화면 안에 오게 한다
+  useEffect(() => {
+    if (!busy) return;
+    const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+    waitRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "center" });
+  }, [busy]);
 
   // 새 답이 오면 그 카드가 보이게
   useEffect(() => {
@@ -477,7 +536,6 @@ const Consult = ({ chart }) => {
       if (!partner) setEditPartner(false);
       setMemory(Array.isArray(json.memory) ? json.memory : []);
       setFollowUps(Array.isArray(json.reply.followUps) ? json.reply.followUps.slice(0, 3) : []);
-      setShowTopics(false);
     } catch (e) {
       if (e?.name === "AbortError") return;
       fail("서버에 연결하지 못했습니다. 네트워크를 확인하고 다시 보내 주세요.");
@@ -486,19 +544,61 @@ const Consult = ({ chart }) => {
     }
   };
 
-  // 답을 기다리는 동안에는 누를 수 없다(서버는 이미 그 질문을 횟수에 셌을 수 있다)
-  const reset = () => {
+  /** 지금 대화를 덮어 둘 묶음으로. 나눈 말이 없으면 남길 것이 없다. */
+  const stashCurrent = () =>
+    messages.length
+      ? {
+          id: ++threadSeq.current,
+          topic,
+          title: messages.find((m) => m.role === "user")?.text ?? "",
+          count: messages.filter((m) => m.role === "user").length,
+          messages,
+          memory,
+          followUps,
+          partner,
+          relation,
+        }
+      : null;
+
+  const toHead = () =>
+    requestAnimationFrame(() => {
+      const calm = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+      rootRef.current?.scrollIntoView({ behavior: calm ? "auto" : "smooth", block: "start" });
+    });
+
+  // 다른 주제로: 지금 대화는 지우지 않고 덮어 두고, 주제 고르기부터 새로 시작한다.
+  // 답을 기다리는 동안에는 누를 수 없다(입력칸과 함께 숨는다).
+  const switchTopic = () => {
+    const kept = stashCurrent();
+    if (kept) setThreads((prev) => [kept, ...prev]);
     setMessages([]);
     setMemory([]);
     setFollowUps([]);
     setTopic(null);
     setText("");
     setError("");
-    setShowTopics(true);
-    setPartner(null);
-    setRelation(null);
     setEditPartner(false);
     nudged.current = false;
+    toHead();
+  };
+
+  // 덮어 둔 대화로 돌아가기: 지금 대화와 자리를 바꾼다
+  const resume = (thread) => {
+    if (busy) return;
+    const kept = stashCurrent();
+    setThreads((prev) => [...(kept ? [kept] : []), ...prev.filter((t) => t.id !== thread.id)]);
+    setMessages(thread.messages);
+    setMemory(thread.memory);
+    setFollowUps(thread.followUps);
+    setTopic(thread.topic);
+    if (thread.partner) {
+      setPartner(thread.partner);
+      setRelation(thread.relation);
+    }
+    setText("");
+    setError("");
+    setEditPartner(false);
+    scrollTo.current = true;
   };
 
   const onKeyDown = (e) => {
@@ -508,7 +608,6 @@ const Consult = ({ chart }) => {
   };
 
   const lastAssistantId = [...messages].reverse().find((m) => m.role === "assistant")?.id;
-  const topicsOpen = !started || showTopics;
   // 방금 답이 되물었으면(問) 입력칸은 그 물음에 답하는 자리다. 답하기 전에 다른 질문부터 권하지 않는다.
   const lastMessage = messages[messages.length - 1];
   const pendingAsk = !busy && lastMessage?.role === "assistant" ? lastMessage.reply?.ask || "" : "";
@@ -547,18 +646,15 @@ const Consult = ({ chart }) => {
         <p className="rz-ask-lede">내 사주 여덟 글자와 옛 책의 대목을 바탕으로, 철학관에서 묻듯 이야기 나눕니다.</p>
 
         {started && (
-          <button
-            type="button"
-            className="rz-ask-mini"
-            aria-expanded={topicsOpen}
-            aria-controls="rz-ask-topics"
-            onClick={() => setShowTopics((v) => !v)}
-          >
-            {topicsOpen ? "주제 접기" : "다른 주제"}
-          </button>
+          <p className="rz-ask-now">
+            <span className="rz-ask-glyph" aria-hidden="true">{topicOf(topic)?.glyph ?? "問"}</span>
+            <span>
+              지금 주제 <b>{topicOf(topic)?.label ?? "자유 질문"}</b>
+            </span>
+          </p>
         )}
 
-        {topicsOpen && (
+        {!started && (
           <ul className="rz-ask-topics" id="rz-ask-topics">
             {CONSULT_TOPICS.map((t) => (
               <li key={t.key}>
@@ -578,6 +674,28 @@ const Consult = ({ chart }) => {
               </li>
             ))}
           </ul>
+        )}
+
+        {threads.length > 0 && (
+          <div className="rz-ask-threads">
+            <p className="rz-ask-follow-title">앞서 나눈 이야기</p>
+            <ul aria-label="앞서 나눈 이야기로 돌아가기">
+              {threads.map((t) => (
+                <li key={t.id}>
+                  <button type="button" className="rz-ask-thread" disabled={busy} onClick={() => resume(t)}>
+                    <span className="rz-ask-glyph" aria-hidden="true">{topicOf(t.topic)?.glyph ?? "問"}</span>
+                    <span className="rz-ask-topic-body">
+                      <b>
+                        {topicOf(t.topic)?.label ?? "자유 질문"} <small>질문 {t.count}개</small>
+                      </b>
+                      <span>{t.title}</span>
+                    </span>
+                    <span className="rz-ask-thread-go" aria-hidden="true">이어 보기</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
         )}
       </article>
 
@@ -601,17 +719,14 @@ const Consult = ({ chart }) => {
               />
             )
           )}
-          {busy && (
-            <p className="rz-ask-wait" role="status">
-              <span className="rz-ask-dot" aria-hidden="true" />
-              풀이를 쓰는 중…
-            </p>
-          )}
+          {busy && <WaitCard cardRef={waitRef} />}
         </div>
       )}
 
       {!pendingAsk && followList}
 
+      {/* 답을 기다리는 동안에는 입력칸을 치운다. 실패하면 질문을 되돌려 놓고 다시 보여 준다. */}
+      {!busy && (
       <div className="rz-card rz-ask-form">
         {partner && !editPartner && (
           <div className="rz-ask-partner">
@@ -665,7 +780,6 @@ const Consult = ({ chart }) => {
                   setMemory([]);
                   setFollowUps([]);
                   setTopic("match");
-                  setShowTopics(true);
                 }
               }
               // 상대를 넣었다는 것은 궁합을 보겠다는 뜻이다
@@ -723,8 +837,8 @@ const Consult = ({ chart }) => {
             <span className="rz-ask-quota">오늘 남은 질문 {quota.remaining}번</span>
           )}
           {started && (
-            <button type="button" className="rz-ask-mini" onClick={reset} disabled={busy}>
-              처음부터 다시
+            <button type="button" className="rz-ask-mini" onClick={switchTopic}>
+              다른 주제로
             </button>
           )}
         </div>
@@ -732,10 +846,11 @@ const Consult = ({ chart }) => {
           질문은 풀이를 만드는 데만 쓰고 저장하지 않습니다. 이름·연락처 같은 개인정보는 적지 마세요.
         </p>
       </div>
+      )}
 
       {pendingAsk && followList}
 
-      {memory.length > 0 && (
+      {memory.length > 0 && !busy && (
         <div className="rz-ask-memory" aria-label="앱이 기억한 것">
           <span className="rz-ask-memory-title">앱이 기억한 것</span>
           <ul>
