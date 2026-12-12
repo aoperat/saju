@@ -3,7 +3,7 @@ import { describe, it, expect } from "vitest";
 import { computeChart } from "../src/saju/chart.js";
 import { toPartnerRequest, toReadingRequest } from "../src/saju/readingRequest.js";
 import { ipchunDate, moveCalendar, sonDirection, yearDirections, yimaFacts, yimaOf } from "../src/saju/almanac.js";
-import { branchRelations, compareCharts, compatItems, elementRelation, stemRelations } from "../src/saju/compat.js";
+import { branchRelations, compareCharts, compatItems, completesSamhap, elementRelation, stemRelations } from "../src/saju/compat.js";
 import { solarToLunar } from "manseryeok";
 import {
   buildConsultInput,
@@ -88,13 +88,26 @@ describe("궁합 계산", () => {
   it("지지끼리의 합·충·형·원진·삼합", () => {
     expect(branchRelations("자", "축")).toEqual(["육합"]);
     expect(branchRelations("자", "오")).toEqual(["충"]);
-    expect(branchRelations("자", "미")).toEqual(["원진"]);
-    expect(branchRelations("인", "사")).toEqual(["형"]);
-    expect(branchRelations("신", "진")).toEqual(["삼합"]);
+    // 子未는 연해자평 相穿(육해)이면서 민간의 원진이다
+    expect(branchRelations("자", "미")).toEqual(["육해", "원진"]);
+    expect(branchRelations("인", "유")).toEqual(["원진"]);
+    expect(branchRelations("인", "사")).toEqual(["형", "육해"]);
+    expect(branchRelations("묘", "진")).toEqual(["육해"]);
+    // 두 글자 삼합은 가운데 글자(子午卯酉)가 낄 때만 반합이다
+    expect(branchRelations("신", "자")).toEqual(["반합"]);
+    expect(branchRelations("자", "진")).toEqual(["반합"]);
+    expect(branchRelations("신", "진")).toEqual([]);
     expect(branchRelations("오", "오")).toEqual(["같은 글자(자형)"]);
     expect(branchRelations("사", "신")).toEqual(["육합", "형"]);
     expect(branchRelations("축", "미")).toEqual(["충", "형"]);
     expect(branchRelations("진", "미")).toEqual([]);
+  });
+
+  it("들어오는 글자가 명식의 두 글자와 세 글자 삼합을 이루는지", () => {
+    expect(completesSamhap("자", ["신", "진", "오"])).toEqual(["수국(신자진)"]);
+    expect(completesSamhap("자", ["신", "오"])).toEqual([]);
+    // 들어오는 글자가 무리에 없으면 명식 안에 국이 있어도 세지 않는다
+    expect(completesSamhap("오", ["신", "자", "진"])).toEqual([]);
   });
 
   it("천간끼리의 합·충과 오행 관계", () => {

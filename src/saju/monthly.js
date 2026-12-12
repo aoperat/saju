@@ -6,7 +6,7 @@
 // - 기간은 날짜로만 가른다(절입 당일은 절입 시각 전이어도 새 달로 센다). 운세 글에만 쓰고 기둥 계산에는 쓰지 않는다.
 import { getSolarTermsOfYear, getTenGod, getBranchTenGod } from "manseryeok";
 import { CHART_CONSTANTS, yearGanji } from "./chart.js";
-import { branchRelations, stemRelations } from "./compat.js";
+import { branchRelations, completesSamhap, stemRelations } from "./compat.js";
 
 const { STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT } = CHART_CONSTANTS;
 const PILLAR_NAMES = { year: "연주", month: "월주", day: "일주", hour: "시주" };
@@ -61,6 +61,8 @@ export function ganjiFacts(pillars, stem, branch) {
     // 명식 여덟 글자에 없는 기운이 들어오는지
     brings: [...new Set(elements)].filter((e) => counts[e] === 0),
     relations,
+    // 들어오는 지지가 명식의 두 글자와 세 글자 삼합(국)을 이루면 그 국
+    samhap: completesSamhap(branch, Object.values(pillars).filter(Boolean).map((p) => p.branch)),
   };
 }
 

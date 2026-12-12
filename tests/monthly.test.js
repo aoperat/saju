@@ -68,13 +68,19 @@ describe("달이 명식과 맺는 관계", () => {
   it("합·충은 기둥별로 적고, 관계가 없는 기둥과 모르는 시주는 뺀다", () => {
     const f = ganjiFacts(pillars, "경", "신");
     expect(f.relations).toEqual([
-      { pillar: "연주", stem: ["천간충"], branch: ["삼합"] },
+      { pillar: "연주", stem: ["천간충"], branch: ["반합"] },
       { pillar: "월주", stem: [], branch: ["충", "형"] },
     ]);
     expect(ganjiFacts(pillars, "계", "미").relations).toEqual([
-      { pillar: "연주", stem: [], branch: ["원진"] },
+      { pillar: "연주", stem: [], branch: ["육해", "원진"] },
       { pillar: "일주", stem: ["천간합"], branch: ["육합"] },
     ]);
+  });
+
+  it("들어오는 글자가 세 글자 삼합을 이루면 국을 알린다", () => {
+    // 명식에 인(월지)·오(일지)가 있으니 술이 들어오면 인오술 화국
+    expect(ganjiFacts(pillars, "갑", "술").samhap).toEqual(["화국(인오술)"]);
+    expect(ganjiFacts(pillars, "경", "신").samhap).toEqual([]);
   });
 
   it("명식에 없는 기운이 들어오면 알린다", () => {

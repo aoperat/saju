@@ -2,7 +2,11 @@
 //
 // 철학관의 궁합은 띠(연지) 하나가 아니라 두 명식 전체를 본다(신봉통고 男女合婚說).
 // 여기서는 일간끼리, 배우자 자리(일지)끼리, 띠(연지)끼리의 관계와 오행이 서로 채워 주는지를 계산한다.
-// 원진(元嗔)은 민간 궁합에서 쓰는 관계라 따로 표시한다.
+// 지지 관계의 근거는 연해자평 卷一 論十二支六合·三合·相冲·相穿·相刑이다.
+// - 육해(六害): 論十二支相穿의 여섯 쌍(子未 丑午 寅巳 卯辰 申亥 酉戌).
+// - 삼합: 원전은 세 글자가 모인 국(局)만 적는다. 두 글자만 있으면 가운데 글자(子午卯酉)가 낄 때만
+//   반합으로 센다(원전에 없는 통설). 申辰처럼 가운데 글자가 없는 두 글자는 관계로 세지 않는다.
+// - 원진(元嗔)은 원전의 표가 아니라 민간 궁합의 관계라 따로 표시한다. 子未·丑午는 육해와 겹친다.
 import { getTenGod } from "manseryeok";
 
 const ELEMENT_OF_STEM = { 갑: "목", 을: "목", 병: "화", 정: "화", 무: "토", 기: "토", 경: "금", 신: "금", 임: "수", 계: "수" };
@@ -17,8 +21,10 @@ const YUKHAP = [["자", "축"], ["인", "해"], ["묘", "술"], ["진", "유"], 
 const CHUNG = [["자", "오"], ["축", "미"], ["인", "신"], ["묘", "유"], ["진", "술"], ["사", "해"]];
 const WONJIN = [["자", "미"], ["축", "오"], ["인", "유"], ["묘", "신"], ["진", "해"], ["사", "술"]];
 const HYEONG = [["인", "사"], ["사", "신"], ["인", "신"], ["축", "술"], ["술", "미"], ["축", "미"], ["자", "묘"]];
+const HAE = [["자", "미"], ["축", "오"], ["인", "사"], ["묘", "진"], ["신", "해"], ["유", "술"]];
 const SELF_HYEONG = ["진", "오", "유", "해"];
-const SAMHAP = [["신", "자", "진"], ["인", "오", "술"], ["사", "유", "축"], ["해", "묘", "미"]];
+// 삼합 무리: [첫 글자, 가운데 글자, 끝 글자, 국의 오행]
+const SAMHAP = [["신", "자", "진", "수"], ["인", "오", "술", "화"], ["사", "유", "축", "금"], ["해", "묘", "미", "목"]];
 
 const isPair = (a, b, list) => list.some(([x, y]) => (x === a && y === b) || (x === b && y === a));
 
@@ -27,11 +33,27 @@ export function branchRelations(a, b) {
   const out = [];
   if (a === b) out.push(SELF_HYEONG.includes(a) ? "같은 글자(자형)" : "같은 글자");
   if (isPair(a, b, YUKHAP)) out.push("육합");
-  if (a !== b && SAMHAP.some((g) => g.includes(a) && g.includes(b))) out.push("삼합");
+  if (a !== b && SAMHAP.some((g) => g.slice(0, 3).includes(a) && g.slice(0, 3).includes(b) && (a === g[1] || b === g[1])))
+    out.push("반합");
   if (isPair(a, b, CHUNG)) out.push("충");
   if (isPair(a, b, HYEONG)) out.push("형");
+  if (isPair(a, b, HAE)) out.push("육해");
   if (isPair(a, b, WONJIN)) out.push("원진");
   return out;
+}
+
+/**
+ * 들어오는 지지가 명식의 다른 두 글자와 세 글자 삼합(국)을 이루는지.
+ * @param {string} incoming 들어오는 지지(해·달·대운)
+ * @param {string[]} branches 명식의 지지들
+ * @returns {string[]} 이루는 국 이름(예: "수국(신자진)")
+ */
+export function completesSamhap(incoming, branches) {
+  return SAMHAP.filter((g) => {
+    const trio = g.slice(0, 3);
+    if (!trio.includes(incoming)) return false;
+    return trio.filter((x) => x !== incoming).every((x) => branches.includes(x));
+  }).map((g) => `${g[3]}국(${g.slice(0, 3).join("")})`);
 }
 
 /** 두 천간 사이의 관계 이름들 */
@@ -111,9 +133,10 @@ const RELATION_PHRASE = {
   천간합: ["서로 끌리는 짝(합)", "fit"],
   천간충: ["맞부딪히는 짝(충)", "care"],
   육합: ["잘 맞물리는 짝(합)", "fit"],
-  삼합: ["한편이 되는 짝(삼합)", "fit"],
+  반합: ["한편이 되는 짝(반합)", "fit"],
   충: ["맞부딪히는 짝(충)", "care"],
   형: ["서로 긁히는 짝(형)", "care"],
+  육해: ["서로 깎아 먹는 짝(육해)", "care"],
   원진: ["어긋나기 쉬운 짝(원진 · 민간 속설)", "care"],
   "같은 글자": ["같은 글자", "plain"],
   "같은 글자(자형)": ["같은 글자(스스로 부딪히는 글자)", "care"],
