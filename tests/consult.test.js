@@ -5,7 +5,7 @@ import { computeChart } from "../src/saju/chart.js";
 import { toReadingRequest } from "../src/saju/readingRequest.js";
 import { CONSULT_LIMITS, CONSULT_TOPICS, detectConsultTopic } from "../src/data/consultTopics.js";
 import { TOPIC_PASSAGES } from "../server/reading/topicPassages.js";
-import { selectPassages } from "../server/reading/core.js";
+import { monthKeys, selectPassages } from "../server/reading/core.js";
 import {
   createConsultService,
   createConsultGate,
@@ -120,6 +120,29 @@ describe("주제 알아보기와 구절 고르기", () => {
     expect(ids("money")).not.toContain("chanwei:gui");
   });
 
+  it("잡기 달(진술축미)은 천간에 뜬 지장간과 會支로 격을 잡는다(자평진전 論雜氣如何取用)", () => {
+    const P = (y, m, d, h) => {
+      const g = (x) => (x ? { stem: x[0], branch: x[1] } : null);
+      return { year: g(y), month: g(m), day: g(d), hour: g(h) };
+    };
+    // 甲生辰月 透戊則用偏財 透癸則用正印 透乙則用月刼
+    expect(monthKeys(P("무오", "병진", "갑자", null)).monthGod).toBe("偏財");
+    expect(monthKeys(P("계해", "병진", "갑오", null)).monthGod).toBe("正印");
+    expect(monthKeys(P("을해", "경진", "갑오", null)).monthFrame).toBe("建祿月刼");
+    // 뜬 글자가 없으면 본기(무 → 편재)
+    expect(monthKeys(P("경오", "경진", "갑오", null)).monthGod).toBe("偏財");
+    // 甲生辰月 逢申與子會局 則用水印: 뜬 글자가 없어도 會支면 수국(인성)
+    const met = monthKeys(P("경신", "경진", "갑자", null));
+    expect(met.monthGod).toBe("正印");
+    expect(met.frameBasis).toContain("신자진 삼합");
+    // 兼透則兼用: 둘이 뜨면 둘을 함께 알리되 격 구절은 앞의 것(본기 쪽)으로 고른다
+    const both = monthKeys(P("계해", "무진", "갑오", null));
+    expect(both.monthGod).toBe("偏財");
+    expect(both.frameBasis).toMatch(/편재.*정인/);
+    // 잡기 달이 아니면 본기 그대로
+    expect(monthKeys(P("계해", "무인", "병오", null)).monthGod).toBe("偏印");
+  });
+
   it("자평진전은 태어난 달의 격에 맞는 장 하나만 넣는다", () => {
     const ids = (pillars, topic) => selectConsultPassages(pillars, topic).map((p) => p.sourceId);
     // 일간의 힘을 읽는 원리(得時不旺失時不弱)는 모든 주제에 들어가므로 따로 본다
@@ -139,7 +162,8 @@ describe("주제 알아보기와 구절 고르기", () => {
     });
     const frame = (stem, branch) => of(ids(born(stem, branch), "work"), "zhenquan:ge:");
     expect(frame("갑", "유")).toEqual(["zhenquan:ge:zhengguan"]);
-    expect(frame("갑", "축")).toEqual(["zhenquan:ge:cai"]);
+    // 축월은 잡기 달: 테스트 명식의 월간 신(辛)이 축 속 여기라 뜬 글자로 격을 잡는다(자평진전 論雜氣如何取用) → 정관
+    expect(frame("갑", "축")).toEqual(["zhenquan:ge:zhengguan"]);
     expect(frame("갑", "해")).toEqual(["zhenquan:ge:yinshou"]);
     expect(frame("갑", "사")).toEqual(["zhenquan:ge:shishen"]);
     expect(frame("갑", "오")).toEqual(["zhenquan:ge:shangguan"]);
@@ -150,7 +174,8 @@ describe("주제 알아보기와 구절 고르기", () => {
     // 무·기는 병·정과 같은 자리가 건록·양인이다(論陽刃格: 戊生午月). 진술축미 달은 양인이 아니다
     expect(frame("무", "오")).toEqual(["zhenquan:ge:yangren"]);
     expect(frame("무", "사")).toEqual(["zhenquan:ge:lujie"]);
-    expect(frame("무", "축")).toEqual(["zhenquan:ge:lujie"]);
+    // 무일 축월: 테스트 명식의 월간 신(辛)이 축 속 여기라 상관으로 잡는다(잡기 달)
+    expect(frame("무", "축")).toEqual(["zhenquan:ge:shangguan"]);
     expect(frame("무", "진")).toEqual(["zhenquan:ge:lujie"]);
     expect(frame("기", "오")).toEqual(["zhenquan:ge:lujie"]);
     expect(frame("기", "사")).toEqual(["zhenquan:ge:lujie"]);
@@ -189,7 +214,8 @@ describe("주제 알아보기와 구절 고르기", () => {
     // 정·편을 나누는 격은 달의 본기 십신으로, 인수·양인은 자평진전과 같은 갈래로 고른다
     expect(verses("경", "사")).toEqual(["yuanhai-j5:pianguan"]);
     expect(verses("갑", "유")).toEqual(["yuanhai-j5:zhengguan"]);
-    expect(verses("갑", "축")).toEqual(["yuanhai-j5:zhengcai"]);
+    // 축월은 잡기 달: 테스트 명식의 월간 신(辛)이 축 속 여기라 뜬 글자로 격을 잡는다(자평진전 論雜氣如何取用) → 정관
+    expect(verses("갑", "축")).toEqual(["yuanhai-j5:zhengguan"]);
     expect(verses("갑", "진")).toEqual(["yuanhai-j5:piancai"]);
     expect(verses("갑", "해")).toEqual(["yuanhai-j5:yinshou"]);
     expect(verses("갑", "자")).toEqual(["yuanhai-j5:yinshou"]);
@@ -198,7 +224,7 @@ describe("주제 알아보기와 구절 고르기", () => {
     expect(verses("갑", "묘")).toEqual(["yuanhai-j5:yangren"]);
     expect(verses("무", "오")).toEqual(["yuanhai-j5:yangren"]);
     expect(verses("무", "사")).toEqual([]);
-    expect(verses("무", "축")).toEqual([]);
+    expect(verses("무", "축")).toEqual(["yuanhai-j5:shangguan"]);
     // 건록·월겁 달에는 맞는 시가 없다
     expect(verses("갑", "인")).toEqual([]);
     expect(verses("을", "인")).toEqual([]);
@@ -252,7 +278,8 @@ describe("주제 알아보기와 구절 고르기", () => {
     expect(frame("경", "사", "money")).toEqual(["shenfeng-up:ge:pianguan"]);
     expect(frame("경", "사", "flow")).toEqual([]);
     expect(frame("갑", "유")).toEqual(["shenfeng-up:ge:zhengguan"]);
-    expect(frame("갑", "축")).toEqual(["shenfeng-up:ge:cai"]);
+    // 축월은 잡기 달: 테스트 명식의 월간 신(辛)이 축 속 여기라 뜬 글자로 격을 잡는다(자평진전 論雜氣如何取用) → 정관
+    expect(frame("갑", "축")).toEqual(["shenfeng-up:ge:zhengguan"]);
     expect(frame("갑", "해")).toEqual(["shenfeng-up:ge:yinshou"]);
     expect(frame("갑", "오")).toEqual(["shenfeng-up:ge:shangguan"]);
     expect(frame("갑", "묘")).toEqual(["shenfeng-up:ge:yangren"]);

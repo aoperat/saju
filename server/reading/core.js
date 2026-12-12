@@ -101,24 +101,61 @@ export function elementCounts(pillars) {
   return counts;
 }
 
-// 태어난 달 지지의 본기가 일간에게 무엇인지(월령). 투간·회합은 따지지 않는다.
+// 태어난 달 지지가 일간에게 무엇인지(월령)로 격을 고른다.
+// - 건록·양인 자리면 건록월겁·양인.
+// - 진술축미 달(雜氣)은 자평진전 論雜氣如何取用을 따른다: "透干會支 取其淸者用之", "一透則一用 兼透則兼用 透而又會 則透與會並用".
+//   달 지지에 숨은 글자 가운데 천간(연·월·시)에 뜬 것으로 고르고, 달 지지가 다른 두 지지와 삼합을 이루면(會支) 그 국으로도 고른다.
+//   많아야 둘을 함께 본다: 뜬 글자가 여럿이면 본기·중기·여기 순으로 둘, 會支가 있으면 첫 투간과 會支.
+//   뜬 글자도 會支도 없으면 본기로 고른다. 보내는 구절이 너무 많아지지 않게 격 구절은 첫째 격 것만 고르고,
+//   함께 보는 격은 frameBasis 로 모델에 알린다.
+// - 그 밖의 달은 본기로 고른다(다른 달의 투간·회합으로 격이 바뀌는 경우는 따지지 않는다).
 const GOD_HANJA = {
   정관: "正官", 편관: "偏官", 정재: "正財", 편재: "偏財", 정인: "正印", 편인: "偏印", 식신: "食神", 상관: "傷官", 비견: "比肩", 겁재: "劫財",
 };
-// 자평진전이 격을 나누는 여덟 갈래. 무·기 일간의 진술축미 달(본기가 같은 토)은 건록월겁 장으로 보낸다.
+// 자평진전이 격을 나누는 여덟 갈래. 비겁은 건록월겁 장으로 보낸다.
 const FRAME_OF_GOD = {
   正官: "正官", 偏官: "偏官", 正財: "財", 偏財: "財", 正印: "印綬", 偏印: "印綬", 食神: "食神", 傷官: "傷官", 比肩: "建祿月刼", 劫財: "建祿月刼",
 };
 // 일간(갑~계)의 건록 자리와 그 앞자리(祿前一位). 무·기는 병·정과 같은 자리를 쓴다(戊: 巳·午, 己: 午·巳).
 const LU = "인묘사오사오신유해자";
 const LU_NEXT = "묘인오사오사유신자해";
-function monthKeys(dayStem, monthBranch) {
+// 잡기 달이 이루는 삼합: [나머지 두 글자, 국의 대표 글자(가운데 글자의 본기)]
+const ZAQI_MEET = { 진: [["신", "자"], "계", "신자진"], 술: [["인", "오"], "정", "인오술"], 축: [["사", "유"], "신", "사유축"], 미: [["해", "묘"], "을", "해묘미"] };
+
+/**
+ * @returns {{monthGod:string, monthFrame:string, frameBasis:string}} 격 구절을 고르는 키와, 모델에 알리는 고른 근거
+ */
+export function monthKeys(pillars) {
+  const dayStem = pillars.day.stem;
+  const monthBranch = pillars.month.branch;
   const s = STEMS.indexOf(dayStem);
-  if (monthBranch === LU[s]) return { monthGod: "比肩", monthFrame: "建祿月刼" };
+  if (monthBranch === LU[s]) return { monthGod: "比肩", monthFrame: "建祿月刼", frameBasis: `월지 ${monthBranch}: 일간의 건록` };
   // 祿前一位: 양간이면 양인, 음간이면 월겁
-  if (monthBranch === LU_NEXT[s]) return { monthGod: "劫財", monthFrame: s % 2 === 0 ? "陽刃" : "建祿月刼" };
-  const monthGod = GOD_HANJA[getBranchTenGod(dayStem, monthBranch)];
-  return { monthGod, monthFrame: FRAME_OF_GOD[monthGod] };
+  if (monthBranch === LU_NEXT[s])
+    return { monthGod: "劫財", monthFrame: s % 2 === 0 ? "陽刃" : "建祿月刼", frameBasis: `월지 ${monthBranch}: ${s % 2 === 0 ? "양인" : "월겁"}` };
+  const byBranch = getBranchTenGod(dayStem, monthBranch);
+  if (!ZAQI_MEET[monthBranch]) {
+    const monthGod = GOD_HANJA[byBranch];
+    return { monthGod, monthFrame: FRAME_OF_GOD[monthGod], frameBasis: `월지 ${monthBranch}의 본기: ${byBranch}` };
+  }
+
+  const picks = dayMasterFacts(pillars).revealed.map((r) => ({
+    god: getTenGod(dayStem, r.stem),
+    why: `${r.at.join("·")}에 뜬 ${r.stem}(${r.role})`,
+  }));
+  const [pair, rep, trio] = ZAQI_MEET[monthBranch];
+  const others = ["year", "day", "hour"].map((k) => pillars[k]?.branch).filter(Boolean);
+  const meet = pair.every((b) => others.includes(b)) ? { god: getTenGod(dayStem, rep), why: `${trio} 삼합(會支)` } : null;
+  let chosen = meet ? [...picks.slice(0, 1), meet] : picks.slice(0, 2);
+  if (chosen.length === 0) chosen = [{ god: byBranch, why: "뜬 글자가 없어 본기" }];
+  const monthGod = GOD_HANJA[chosen[0].god];
+  return {
+    monthGod,
+    monthFrame: FRAME_OF_GOD[monthGod],
+    frameBasis: `월지 ${monthBranch}(잡기, 자평진전 論雜氣如何取用): ${chosen.map((c) => `${c.why} → ${c.god}`).join(", ")}${
+      chosen.length > 1 ? ". 둘을 함께 보되 격 대목은 앞의 것만 보냄" : ""
+    }`,
+  };
 }
 
 /** 일간·일간 오행·월지(계절·격)·태어난 시에 맞는 원전 구절을 고른다. */
@@ -130,7 +167,7 @@ export function selectPassages(pillars, passages = PASSAGES) {
     dayElement: ELEMENT_HANJA[STEM_ELEMENT[s]],
     season: BRANCH_SEASON[mb],
     monthBranch: BRANCHES_HANJA[mb],
-    ...monthKeys(pillars.day.stem, pillars.month.branch),
+    ...monthKeys(pillars),
     // 태어난 시를 모르면 시에 딸린 구절은 고르지 않는다
     hourBranch: pillars.hour ? BRANCHES_HANJA[BRANCHES.indexOf(pillars.hour.branch)] : null,
   };
@@ -253,6 +290,7 @@ export function buildChartSummary(req, now = new Date(), { byIpchun = false } = 
     ],
     오행개수: elementCounts(pillars),
     일간의힘: describeDayMaster(dayMasterFacts(pillars)),
+    격을고른근거: monthKeys(pillars).frameBasis,
     현재대운: req.luckNow
       ? `${req.luckNow.stem}${req.luckNow.branch} (${req.luckNow.fromAge}세부터 10년, 천간 십신: ${getTenGod(dayStem, req.luckNow.stem)})`
       : "아직 첫 대운 전",
