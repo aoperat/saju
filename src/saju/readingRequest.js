@@ -33,3 +33,16 @@ export function toReadingRequest(chart, today) {
     uncertaintyCodes: chart.uncertainty.map((u) => u.code).filter((c) => SENT_CODES.includes(c)),
   };
 }
+
+/** 궁합 상대: 네 기둥(간지)과 유의점만 보낸다. 생년월일·성별·나이는 담지 않는다. */
+export function toPartnerRequest(chart) {
+  return {
+    pillars: {
+      year: gz(chart.pillars.year),
+      month: gz(chart.pillars.month),
+      day: gz(chart.pillars.day),
+      hour: gz(chart.pillars.hour),
+    },
+    uncertaintyCodes: chart.uncertainty.map((u) => u.code).filter((c) => SENT_CODES.includes(c)),
+  };
+}

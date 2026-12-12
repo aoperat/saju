@@ -47,3 +47,6 @@ lerna-debug.log*
 
 # 에이전트 도구 상태 파일(로컬)
 .omc/
+
+# 고서 스캔 원본(크다 — 저장소에 넣지 않는다. 목록은 reference/scans/catalog.json)
+reference/scans/*.pdf

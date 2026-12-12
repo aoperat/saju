@@ -1,12 +1,19 @@
 // 이 PC 에서 돌리는 운영 서버.  npm run build 후 npm run serve
-// - dist/ 의 화면 파일을 내보내고, POST /api/reading 으로 풀이를 만든다.
+// - dist/ 의 화면 파일을 내보내고, POST /api/reading 으로 풀이를, POST /api/consult 로 상담 답을 만든다.
 // - API 키는 .env.local(또는 환경 변수)에서만 읽는다. 로그에는 요청·응답 내용과 접속 주소를 남기지 않는다.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createReadingService, MAX_BODY_BYTES } from "./reading/core.js";
+import {
+  createConsultService,
+  createConsultGate,
+  consultLimits,
+  CONSULT_MAX_BODY_BYTES,
+} from "./reading/consult.js";
 import { createRateLimiter } from "./rateLimit.js";
+import { readJsonBody } from "./readJsonBody.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -42,6 +49,8 @@ const limiter = createRateLimiter({
   daily: num(env.READING_DAILY_LIMIT, 100),
 });
 const handleReading = createReadingService({ getEnv: () => env });
+const consultLimiter = createRateLimiter(consultLimits(env));
+const consult = createConsultGate({ service: createConsultService({ getEnv: () => env }), limiter: consultLimiter });
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -64,7 +73,8 @@ const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
 
 function clientKey(req) {
   if (TRUST_PROXY) {
-    const h = req.headers["cf-connecting-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+    // X-Forwarded-For 는 맨 뒤 값이 바로 앞 프록시가 붙인 주소다(앞쪽 값은 접속자가 지어낼 수 있다)
+    const h = req.headers["cf-connecting-ip"] || String(req.headers["x-forwarded-for"] || "").split(",").at(-1).trim();
     if (h) return String(h);
   }
   return req.socket.remoteAddress || "unknown";
@@ -76,26 +86,16 @@ function sendJson(res, status, body) {
 }
 const fail = (res, status, code, message) => sendJson(res, status, { ok: false, error: { code, message } });
 
+const badRequest = (res) => fail(res, 400, "invalid_request", "요청 형식이 올바르지 않습니다.");
+
 async function readingRoute(req, res) {
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return fail(res, 405, "method", "POST 만 지원합니다.");
   }
   const started = Date.now();
-  const bad = () => fail(res, 400, "invalid_request", "요청 형식이 올바르지 않습니다.");
-  if (Number(req.headers["content-length"] || 0) > MAX_BODY_BYTES) return bad();
-  let raw = "";
-  for await (const chunk of req) {
-    raw += chunk;
-    if (raw.length > MAX_BODY_BYTES) return bad();
-  }
-  let body;
-  try {
-    body = JSON.parse(raw);
-  } catch {
-    return bad();
-  }
-  if (!body || typeof body !== "object" || Array.isArray(body)) return bad();
+  let body = await readJsonBody(req, MAX_BODY_BYTES);
+  if (!body) return badRequest(res);
 
   const lookup = body.lookup === true;
   let capped = false;
@@ -122,6 +122,26 @@ async function readingRoute(req, res) {
     const s = limiter.stats();
     log(`reading ${out.status}${out.body?.cached ? " saved" : ""} ${Date.now() - started}ms today=${s.used}/${s.daily}`);
   }
+  sendJson(res, out.status, out.body);
+}
+
+// GET 은 남은 횟수, POST 는 질문 하나에 대한 답. 접속 주소마다 하루 횟수를 제한한다.
+async function consultRoute(req, res) {
+  const key = clientKey(req);
+  if (req.method === "GET") {
+    const out = consult.quota(key);
+    return sendJson(res, out.status, out.body);
+  }
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "GET, POST");
+    return fail(res, 405, "method", "GET, POST 만 지원합니다.");
+  }
+  const started = Date.now();
+  const body = await readJsonBody(req, CONSULT_MAX_BODY_BYTES);
+  if (!body) return badRequest(res);
+  const out = await consult.ask(key, body);
+  const s = consultLimiter.stats();
+  log(`consult ${out.status}${out.status === 200 ? "" : ` ${out.body?.error?.code}`} ${Date.now() - started}ms today=${s.used}/${s.daily}`);
   sendJson(res, out.status, out.body);
 }
 
@@ -182,6 +202,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()), readingsToday: s.used, dailyLimit: s.daily });
     }
     if (pathname === "/api/reading") return await readingRoute(req, res);
+    if (pathname === "/api/consult") return await consultRoute(req, res);
     if (pathname.startsWith("/api/")) return fail(res, 404, "not_found", "없는 주소입니다.");
     return staticRoute(req, res, pathname);
   } catch {
@@ -201,6 +222,7 @@ server.listen(PORT, HOST, () => {
   log(`사주 서버 시작 http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`);
   log(`  API 키 ${env.ANTHROPIC_API_KEY ? "있음" : "없음(풀이 불가)"} · 풀이 저장 ${env.READING_STORE_DIR ? "켬" : "끔"} · 접속 범위 ${HOST === "127.0.0.1" ? "이 PC 만" : HOST}`);
   log(`  풀이 제한: 접속 주소당 시간당 ${num(env.READING_LIMIT_PER_HOUR, 6)}회, 하루 전체 ${num(env.READING_DAILY_LIMIT, 100)}회`);
+  log(`  상담 제한: 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회`);
 });
 for (const sig of ["SIGINT", "SIGTERM"])
   process.on(sig, () => {

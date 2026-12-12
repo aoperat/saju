@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useRef, useMemo } from "react";
-import { computeChart, SUPPORTED_YEARS } from "./saju/chart.js";
+import { computeChart, bornInSummerTime, SUPPORTED_YEARS } from "./saju/chart.js";
 import { buildReport, formToInput, todayKst } from "./saju/report.js";
 import { toReadingRequest } from "./saju/readingRequest.js";
 import ProductRecommendation from "./components/ProductRecommendation.jsx";
 import ChartDetails from "./components/ChartDetails.jsx";
+import Consult from "./components/Consult.jsx";
 import { ReadingGate, Cited, SourceList } from "./components/Reading.jsx";
 import LoadingRitual from "./components/motion/LoadingRitual.jsx";
 import SajuPillars from "./components/motion/SajuPillars.jsx";
@@ -252,6 +253,13 @@ const App = () => {
   }, [analysisResult]);
 
   const isLunar = formData.calendarType === "음력";
+  const summerTime = bornInSummerTime({
+    calendar: isLunar ? "lunar" : "solar",
+    isLeapMonth: formData.isLeapMonth,
+    year: Number(formData.year),
+    month: Number(formData.month),
+    day: Number(formData.day),
+  });
   const selectClass = "fz-input fz-select";
 
   // 풀이 항목(topic) → {headline, text, basis, sourceIds} (옛 풀이는 text, sourceIds 만 있다)
@@ -398,6 +406,7 @@ const App = () => {
                       className="fz-input"
                       onChange={(e) => setFormData({ ...formData, time: e.target.value })}
                     />
+                    {summerTime && !formData.timeUnknown && <p className="fz-hint">서머타임을 쓰던 때입니다. 당시 시계에 적힌 시각 그대로 넣어 주세요. 계산할 때 지금의 표준시로 바로잡습니다.</p>}
                   </div>
                   <div className="fz-field">
                     <div className="fz-head">
@@ -674,10 +683,23 @@ const App = () => {
 
             </section>
 
-            <section className="cz-scene" data-cosmos="elements" data-reveal-group>
+            {/* 철학관식 상담: 명식(성별 포함)이 바뀌면 key 가 달라져 대화가 초기화된다 */}
+            <section className="cz-scene" data-cosmos="hero" data-reveal-group>
+              <p className="cz-mark"><b>05</b><strong>問</strong><span>더 물어보기</span></p>
+              <div className="cz-window" data-no-reveal aria-hidden="true" />
+              <Consult
+                key={Object.values(analysisResult.chart.pillars)
+                  .filter(Boolean)
+                  .map((p) => p.stemHanja + p.branchHanja)
+                  .join("") + analysisResult.chart.solar.year + analysisResult.chart.gender}
+                chart={analysisResult.chart}
+              />
+            </section>
+
             {/* 부족한 오행 제품 추천 — SHOW_SHOP 이 꺼져 있으면 통째로 숨긴다 */}
-            {SHOW_SHOP && (<>
-              <p className="cz-mark"><b>05</b><strong>補</strong><span>모자란 기운 채우기</span></p>
+            {SHOW_SHOP && (
+            <section className="cz-scene" data-cosmos="elements" data-reveal-group>
+              <p className="cz-mark"><b>06</b><strong>補</strong><span>모자란 기운 채우기</span></p>
               <div className="cz-window" data-no-reveal aria-hidden="true" />
             <ProductRecommendation
               weakElements={analysisResult.weakElements}
@@ -688,8 +710,10 @@ const App = () => {
                 }, {})
               }
             />
-            </>)}
+            </section>
+            )}
 
+            <section className="cz-scene" data-cosmos="elements" data-reveal-group>
             {/* 하단 버튼 영역 */}
             <div className="space-y-3 pt-4">
               <button

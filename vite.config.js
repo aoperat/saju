@@ -1,43 +1,62 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
-// 개발 서버에서도 /api/reading 이 배포 환경(Vercel 함수)과 같은 코드로 돌게 한다.
+// 개발 서버에서도 /api/reading, /api/consult 가 운영 서버(server/index.mjs)와 같은 코드로 돌게 한다.
 // API 키는 서버 쪽 환경 변수(.env.local 의 ANTHROPIC_API_KEY)로만 읽고 브라우저 번들에 넣지 않는다.
 function readingApiDev(mode) {
   return {
     name: "saju-reading-api-dev",
     apply: "serve",
     configureServer(server) {
-      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_"]);
+      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_"]);
       const getEnv = () => ({ ...fileEnv, ...process.env });
+      const send = (res, status, body) => {
+        res.statusCode = status;
+        res.setHeader("Content-Type", "application/json; charset=utf-8");
+        res.setHeader("Cache-Control", "no-store");
+        res.end(JSON.stringify(body));
+      };
+      const fail = (res, status, code, message) => send(res, status, { ok: false, error: { code, message } });
+      const bad = (res) => fail(res, 400, "invalid_request", "요청 형식이 올바르지 않습니다.");
+      const readBody = async (req, maxBytes) =>
+        (await server.ssrLoadModule("/server/readJsonBody.js")).readJsonBody(req, maxBytes);
+
       server.middlewares.use("/api/reading", async (req, res) => {
-        const send = (status, body) => {
-          res.statusCode = status;
-          res.setHeader("Content-Type", "application/json; charset=utf-8");
-          res.setHeader("Cache-Control", "no-store");
-          res.end(JSON.stringify(body));
-        };
-        const bad = () =>
-          send(400, { ok: false, error: { code: "invalid_request", message: "요청 형식이 올바르지 않습니다." } });
-        if (req.method !== "POST")
-          return send(405, { ok: false, error: { code: "method", message: "POST 만 지원합니다." } });
+        if (req.method !== "POST") return fail(res, 405, "method", "POST 만 지원합니다.");
         try {
           const { createReadingService, MAX_BODY_BYTES } = await server.ssrLoadModule("/server/reading/core.js");
-          let raw = "";
-          for await (const chunk of req) {
-            raw += chunk;
-            if (raw.length > MAX_BODY_BYTES) return bad();
-          }
-          let body;
-          try {
-            body = JSON.parse(raw);
-          } catch {
-            return bad();
-          }
+          const body = await readBody(req, MAX_BODY_BYTES);
+          if (!body) return bad(res);
           const out = await createReadingService({ getEnv })(body);
-          send(out.status, out.body);
+          send(res, out.status, out.body);
         } catch {
-          send(500, { ok: false, error: { code: "server", message: "풀이 서버 오류입니다." } });
+          fail(res, 500, "server", "풀이 서버 오류입니다.");
+        }
+      });
+
+      // 횟수 제한은 개발 서버가 켜져 있는 동안 유지한다(코드를 고쳐 모듈을 다시 읽어도 초기화되지 않게 여기서 한 번만 만든다)
+      let consultLimiter;
+      server.middlewares.use("/api/consult", async (req, res) => {
+        if (req.method !== "GET" && req.method !== "POST") return fail(res, 405, "method", "GET, POST 만 지원합니다.");
+        try {
+          const { createConsultService, createConsultGate, consultLimits, CONSULT_MAX_BODY_BYTES } =
+            await server.ssrLoadModule("/server/reading/consult.js");
+          if (!consultLimiter) {
+            const { createRateLimiter } = await server.ssrLoadModule("/server/rateLimit.js");
+            consultLimiter = createRateLimiter(consultLimits(getEnv()));
+          }
+          const gate = createConsultGate({ service: createConsultService({ getEnv }), limiter: consultLimiter });
+          const key = req.socket.remoteAddress || "unknown";
+          let out;
+          if (req.method === "GET") out = gate.quota(key);
+          else {
+            const body = await readBody(req, CONSULT_MAX_BODY_BYTES);
+            if (!body) return bad(res);
+            out = await gate.ask(key, body);
+          }
+          send(res, out.status, out.body);
+        } catch {
+          fail(res, 500, "server", "상담 서버 오류입니다.");
         }
       });
     },

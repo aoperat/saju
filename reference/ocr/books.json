@@ -1,0 +1,82 @@
+[
+  {
+    "sourceId": "zhenquan-1926",
+    "dir": "zhenquan-1926",
+    "pages": [
+      1,
+      75
+    ],
+    "file": "zhenquan-1926.txt",
+    "title": "자평진전 (1926 문명서국 활자본)",
+    "url": "https://commons.wikimedia.org/wiki/File:NLC416-13jh002326-46443_%E6%B7%B5%E6%B5%B7%E5%AD%90%E5%B9%B3_%E5%AD%90%E5%B9%B3%E7%9C%9F%E8%A9%AE_%E7%AC%AC2%E5%8D%B7.pdf",
+    "edition": "《淵海子平 子平真詮》 第2卷 — 沈孝瞻 《子平眞詮》, 秦慎安 校勘, 1926 上海 文明書局",
+    "attribution": "중국국가도서관 소장본 스캔(위키미디어 공용)을 판독",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시.",
+    "coverage": "책 전체(原序·目錄·본문 46장·판권지)를 쪽 이미지에서 옮겨 적은 미교정 판독본. 徐樂吾 評註는 없는 원문본."
+  },
+  {
+    "sourceId": "yuanhai-1926-up",
+    "dir": "yuanhai-1926-up",
+    "pages": [
+      3,
+      208
+    ],
+    "file": "yuanhai-1926-j1-3.txt",
+    "title": "연해자평 권1~3 (1926 문명서국 평주본)",
+    "url": "https://commons.wikimedia.org/wiki/File:NLC416-15jh007754-99036_%E6%B7%B5%E6%B5%B7%E5%AD%90%E5%B9%B3_%E5%AD%90%E5%B9%B3%E7%9C%9F%E8%A9%AE.pdf",
+    "edition": "《淵海子平 子平真詮》 上冊 — 《評註淵海子平》 引·目錄·卷一~卷三, 徐升 編, 秦慎安 校勘, 1926 上海 文明書局",
+    "attribution": "중국국가도서관 소장본 스캔(위키미디어 공용)을 판독",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시.",
+    "coverage": "上冊(引·目錄·卷一~卷三) 전체를 쪽 이미지에서 옮겨 적은 미교정 판독본. 頭註는 글자가 작아 본문보다 부정확하다."
+  },
+  {
+    "sourceId": "yuanhai-1926",
+    "dir": "yuanhai-1926",
+    "pages": [
+      2,
+      87
+    ],
+    "file": "yuanhai-1926-j4-5.txt",
+    "title": "연해자평 권4·5 (1926 문명서국 평주본)",
+    "url": "https://commons.wikimedia.org/wiki/File:NLC416-13jh002326-46442_%E6%B7%B5%E6%B5%B7%E5%AD%90%E5%B9%B3_%E5%AD%90%E5%B9%B3%E7%9C%9F%E8%A9%AE_%E7%AC%AC1%E5%8D%B7.pdf",
+    "edition": "《淵海子平 子平真詮》 第1卷 — 《評註淵海子平》 卷四·卷五, 徐升 編, 秦慎安 校勘, 1926 上海 文明書局",
+    "attribution": "중국국가도서관 소장본 스캔(위키미디어 공용)을 판독",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시.",
+    "coverage": "卷四(賦·論)와 卷五(격별 詩訣과 賦·論) 전체를 쪽 이미지에서 옮겨 적은 미교정 판독본. 頭註는 글자가 작아 본문보다 부정확하다. 卷一~三은 yuanhai-1926-up 에 있다."
+  },
+  {
+    "sourceId": "shenfeng-1926-up",
+    "dir": "shenfeng-1926-up",
+    "pages": [
+      3,
+      168
+    ],
+    "file": "shenfeng-1926-j1-3.txt",
+    "title": "신봉통고 상책 권1~3 (1926 문명서국 활자본)",
+    "url": "https://commons.wikimedia.org/wiki/File:NLC416-13jh001619-43305_%E7%A5%9E%E5%B3%B0%E9%80%9A%E8%80%83.pdf",
+    "edition": "《神峰通考》 上冊(敍·目錄·卷一~卷三), 張楠 著, 秦慎安 校勘, 1926 上海 文明書局",
+    "attribution": "중국국가도서관 소장본 스캔(위키미디어 공용)을 판독",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시.",
+    "coverage": "上冊(敍·目錄·卷一~卷三) 전체를 쪽 이미지에서 옮겨 적은 미교정 판독본."
+  },
+  {
+    "sourceId": "shenfeng-1926",
+    "dir": "shenfeng-1926",
+    "pages": [
+      2,
+      166
+    ],
+    "file": "shenfeng-1926-j4-6.txt",
+    "title": "신봉통고 하책 권4~6 (1926 문명서국 활자본)",
+    "url": "https://commons.wikimedia.org/wiki/File:NLC416-12jh004266-48929_%E7%A5%9E%E5%B3%B0%E9%80%9A%E8%80%83.pdf",
+    "edition": "《神峰通考》 下冊(卷四~卷六), 張楠 著, 秦慎安 校勘, 1926 上海 文明書局",
+    "attribution": "중국국가도서관 소장본 스캔(위키미디어 공용)을 판독",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시.",
+    "coverage": "下冊(卷四~卷六) 전체를 쪽 이미지에서 옮겨 적은 미교정 판독본. 卷一~三은 shenfeng-1926-up 에 있다."
+  }
+]

@@ -16,6 +16,7 @@ import {
   POLICY,
   yearGanji,
 } from "../../src/saju/chart.js";
+import { sajuYearOf, sajuYearSpan } from "../../src/saju/almanac.js";
 import { AGE_GROUP_CONFIG } from "../../src/data/ageGroups.js";
 import { PASSAGES } from "./passages.js";
 import { createFileStore } from "./fileStore.js";
@@ -43,7 +44,7 @@ const UNCERTAINTY_CODES = ["hour_unknown", "term_day_hour_unknown", "late_rat_ho
 
 // --- 요청 검증: 정해진 글자·코드만 통과한다 ---
 const Pillar = z.object({ stem: z.enum(STEMS), branch: z.enum(BRANCHES) }).strict();
-const RequestSchema = z
+export const RequestSchema = z
   .object({
     engineVersion: z.literal(ENGINE_VERSION),
     policyId: z.literal(POLICY_ID),
@@ -74,7 +75,7 @@ const ReadingSchema = z.object({
   uncertainty: z.array(z.string()),
 });
 
-function describePillar(name, p, dayStem) {
+export function describePillar(name, p, dayStem) {
   if (!p) return { 기둥: name, 값: "미상" };
   const s = STEMS.indexOf(p.stem);
   const b = BRANCHES.indexOf(p.branch);
@@ -88,7 +89,7 @@ function describePillar(name, p, dayStem) {
   };
 }
 
-function elementCounts(pillars) {
+export function elementCounts(pillars) {
   const counts = { 목: 0, 화: 0, 토: 0, 금: 0, 수: 0 };
   for (const p of Object.values(pillars)) {
     if (!p) continue;
@@ -98,8 +99,28 @@ function elementCounts(pillars) {
   return counts;
 }
 
-/** 일간·일간 오행·월지(계절)에 맞는 원전 구절을 고른다. */
-export function selectPassages(pillars) {
+// 태어난 달 지지의 본기가 일간에게 무엇인지(월령). 투간·회합은 따지지 않는다.
+const GOD_HANJA = {
+  정관: "正官", 편관: "偏官", 정재: "正財", 편재: "偏財", 정인: "正印", 편인: "偏印", 식신: "食神", 상관: "傷官", 비견: "比肩", 겁재: "劫財",
+};
+// 자평진전이 격을 나누는 여덟 갈래. 무·기 일간의 진술축미 달(본기가 같은 토)은 건록월겁 장으로 보낸다.
+const FRAME_OF_GOD = {
+  正官: "正官", 偏官: "偏官", 正財: "財", 偏財: "財", 正印: "印綬", 偏印: "印綬", 食神: "食神", 傷官: "傷官", 比肩: "建祿月刼", 劫財: "建祿月刼",
+};
+// 일간(갑~계)의 건록 자리와 그 앞자리(祿前一位). 무·기는 병·정과 같은 자리를 쓴다(戊: 巳·午, 己: 午·巳).
+const LU = "인묘사오사오신유해자";
+const LU_NEXT = "묘인오사오사유신자해";
+function monthKeys(dayStem, monthBranch) {
+  const s = STEMS.indexOf(dayStem);
+  if (monthBranch === LU[s]) return { monthGod: "比肩", monthFrame: "建祿月刼" };
+  // 祿前一位: 양간이면 양인, 음간이면 월겁
+  if (monthBranch === LU_NEXT[s]) return { monthGod: "劫財", monthFrame: s % 2 === 0 ? "陽刃" : "建祿月刼" };
+  const monthGod = GOD_HANJA[getBranchTenGod(dayStem, monthBranch)];
+  return { monthGod, monthFrame: FRAME_OF_GOD[monthGod] };
+}
+
+/** 일간·일간 오행·월지(계절·격)·태어난 시에 맞는 원전 구절을 고른다. */
+export function selectPassages(pillars, passages = PASSAGES) {
   const s = STEMS.indexOf(pillars.day.stem);
   const mb = BRANCHES.indexOf(pillars.month.branch);
   const key = {
@@ -107,9 +128,12 @@ export function selectPassages(pillars) {
     dayElement: ELEMENT_HANJA[STEM_ELEMENT[s]],
     season: BRANCH_SEASON[mb],
     monthBranch: BRANCHES_HANJA[mb],
+    ...monthKeys(pillars.day.stem, pillars.month.branch),
+    // 태어난 시를 모르면 시에 딸린 구절은 고르지 않는다
+    hourBranch: pillars.hour ? BRANCHES_HANJA[BRANCHES.indexOf(pillars.hour.branch)] : null,
   };
-  return PASSAGES.filter((p) =>
-    Object.entries(p.match).every(([k, v]) => key[k] === v)
+  return passages.filter((p) =>
+    Object.entries(p.match ?? {}).every(([k, v]) => key[k] === v)
   );
 }
 
@@ -189,7 +213,12 @@ basis 를 쓰는 법
 - observations: 요청받은 topics 를 주어진 순서대로, 항목마다 하나씩. topic 은 주어진 문자열 그대로.
 - uncertainty: 이 풀이에서 확실하지 않은 점을 쉬운 말의 짧은 문장으로(없으면 빈 배열). 주어진 "계산상 유의점"이 있으면 풀이에 어떤 영향을 주는지 반영합니다.`;
 
-export function buildModelInput(req, now = new Date()) {
+/**
+ * 모델에 보내는 명식 요약. 풀이와 상담이 같이 쓴다.
+ * @param {{byIpchun?: boolean}} [opts] byIpchun 이면 세운을 입춘으로 가른 해로 적는다(상담).
+ *   풀이는 "2027년 운세"처럼 달력의 해마다 항목을 쓰고 저장해 두므로 달력의 해 그대로 적는다.
+ */
+export function buildChartSummary(req, now = new Date(), { byIpchun = false } = {}) {
   // 올해와 오늘 날짜는 한국 시간 기준
   const kst = new Date(now.getTime() + 9 * 3600 * 1000);
   const year = kst.getUTCFullYear();
@@ -197,12 +226,17 @@ export function buildModelInput(req, now = new Date()) {
   const { pillars } = req;
   const dayStem = pillars.day.stem;
   const group = AGE_GROUP_CONFIG[req.ageGroup];
-  const passages = selectPassages(pillars);
-  const topics = topicsFor(req.ageGroup, year);
+  // 해의 간지는 1월 1일이 아니라 입춘에 바뀐다. 상담에서는 입춘 전이면 아직 이어지는 앞해부터 적고,
+  // 해마다 이어지는 기간을 함께 적어 모델이 "올해"를 달력의 해와 헷갈리지 않게 한다.
+  const nowYear = sajuYearOf(today);
   const yg = (y) => {
     const g = yearGanji(y);
-    return `${y}년 ${g.stem}${g.branch} (천간 십신: ${getTenGod(dayStem, g.stem)}, 지지 십신: ${getBranchTenGod(dayStem, g.branch)})`;
+    const { from, until } = sajuYearSpan(y);
+    const span = byIpchun ? `${from} 입춘 ~ ${until}${y === nowYear ? ", 지금 지나는 해" : ""}, ` : "";
+    return `${y}년 ${g.stem}${g.branch} (${span}천간 십신: ${getTenGod(dayStem, g.stem)}, 지지 십신: ${getBranchTenGod(dayStem, g.branch)})`;
   };
+  const luckYears = [];
+  for (let y = byIpchun ? nowYear : year; y <= year + 1; y++) luckYears.push(yg(y));
 
   const chart = {
     계산기준: `${req.policyId} — ${POLICY.summary}`,
@@ -218,15 +252,28 @@ export function buildModelInput(req, now = new Date()) {
     현재대운: req.luckNow
       ? `${req.luckNow.stem}${req.luckNow.branch} (${req.luckNow.fromAge}세부터 10년, 천간 십신: ${getTenGod(dayStem, req.luckNow.stem)})`
       : "아직 첫 대운 전",
-    세운: [yg(year), yg(year + 1)],
+    세운: luckYears,
     계산상유의점: req.uncertaintyCodes,
   };
+  return { chart, year, today };
+}
 
-  const sources = passages
+export const sourcesXml = (passages) =>
+  passages
     .map((p) => `<source id="${p.sourceId}" work="${p.work}" section="${p.section}">\n${p.text}\n</source>`)
     .join("\n");
 
-  const user = `<chart>\n${JSON.stringify(chart, null, 1)}\n</chart>\n\n<sources>\n${sources}\n</sources>\n\n<topics>\n${topics.map((t) => `- ${t}`).join("\n")}\n</topics>\n\n<today>\n${today} (한국 시간)\n</today>`;
+/** 화면에 보여 줄 출처 정보만 남긴다. */
+export const toPublicSource = ({ sourceId, work, section, text, url, revision, license, attribution }) => ({
+  sourceId, work, section, text, url, revision, license, attribution,
+});
+
+export function buildModelInput(req, now = new Date()) {
+  const { chart, year, today } = buildChartSummary(req, now);
+  const passages = selectPassages(req.pillars);
+  const topics = topicsFor(req.ageGroup, year);
+
+  const user = `<chart>\n${JSON.stringify(chart, null, 1)}\n</chart>\n\n<sources>\n${sourcesXml(passages)}\n</sources>\n\n<topics>\n${topics.map((t) => `- ${t}`).join("\n")}\n</topics>\n\n<today>\n${today} (한국 시간)\n</today>`;
   return { system: SYSTEM_PROMPT, user, passages, topics };
 }
 
@@ -260,15 +307,29 @@ export function sanitizeReading(parsed, topics, passages) {
     summary: clip(summary.text),
     observations,
     uncertainty: (parsed.uncertainty ?? []).slice(0, 8).map((u) => clip(u)),
-    sources: passages
-      .filter((p) => cited.has(p.sourceId))
-      .map(({ sourceId, work, section, text, url, revision, license, attribution }) => ({
-        sourceId, work, section, text, url, revision, license, attribution,
-      })),
+    sources: passages.filter((p) => cited.has(p.sourceId)).map(toPublicSource),
   };
 }
 
-const err = (status, code, message) => ({ status, body: { ok: false, error: { code, message } } });
+export const err = (status, code, message) => ({ status, body: { ok: false, error: { code, message } } });
+
+export const createAnthropicClient = (apiKey) => new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 });
+
+/** Anthropic 호출 오류를 우리 오류로 바꾼다. kind 는 로그에 남기는 오류 종류(내용은 담지 않는다). */
+export function classifyApiError(e) {
+  if (e instanceof Anthropic.APIConnectionTimeoutError) return { kind: "timeout", status: 504, code: "timeout" };
+  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError)
+    return { kind: "auth", status: 503, code: "auth" };
+  if (e instanceof Anthropic.RateLimitError) return { kind: "rate_limit", status: 429, code: "rate_limit" };
+  return { kind: e instanceof Anthropic.APIError ? `api_${e.status ?? "connection"}` : "unexpected", status: 502, code: "upstream" };
+}
+
+const API_ERROR_TEXT = {
+  timeout: "풀이 생성이 시간 안에 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.",
+  auth: "풀이 서버의 API 키 설정에 문제가 있습니다.",
+  rate_limit: "지금은 요청이 많습니다. 잠시 후 다시 시도해 주세요.",
+  upstream: "풀이를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.",
+};
 
 /**
  * @param {object} deps
@@ -277,7 +338,7 @@ const err = (status, code, message) => ({ status, body: { ok: false, error: { co
  * @param {(kind:string)=>void} [deps.logError] 오류 종류만 받는다(입력·출력은 넘기지 않는다)
  */
 export function createReadingService({
-  createClient = (apiKey) => new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 }),
+  createClient = createAnthropicClient,
   getEnv = () => process.env,
   logError = (kind) => console.error(`[reading] ${kind}`),
   // 받은 풀이 저장소. 기본은 READING_STORE_DIR 이 있을 때만 그 폴더에 저장하고, 없으면 저장하지 않는다.
@@ -335,20 +396,9 @@ export function createReadingService({
         },
       });
     } catch (e) {
-      if (e instanceof Anthropic.APIConnectionTimeoutError) {
-        logError("timeout");
-        return err(504, "timeout", "풀이 생성이 시간 안에 끝나지 않았습니다. 잠시 후 다시 시도해 주세요.");
-      }
-      if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) {
-        logError("auth");
-        return err(503, "auth", "풀이 서버의 API 키 설정에 문제가 있습니다.");
-      }
-      if (e instanceof Anthropic.RateLimitError) {
-        logError("rate_limit");
-        return err(429, "rate_limit", "지금은 요청이 많습니다. 잠시 후 다시 시도해 주세요.");
-      }
-      logError(e instanceof Anthropic.APIError ? `api_${e.status ?? "connection"}` : "unexpected");
-      return err(502, "upstream", "풀이를 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+      const f = classifyApiError(e);
+      logError(f.kind);
+      return err(f.status, f.code, API_ERROR_TEXT[f.code]);
     }
 
     if (message.stop_reason === "refusal") {

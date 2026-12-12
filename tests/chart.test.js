@@ -112,7 +112,7 @@ describe("결정성·범위", () => {
     expect(c.policyId).toBe(POLICY_ID);
   });
   it.each([
-    [{ year: 1989, month: 12, day: 31 }, "unsupported_range"],
+    [{ year: 1929, month: 12, day: 31 }, "unsupported_range"],
     [{ year: 2027, month: 1, day: 1 }, "unsupported_range"],
     [{ year: 2026, month: 2, day: 30 }, "invalid_date"],
     [{ year: 2000, month: 1, day: 1, hour: 24, minute: 0 }, "invalid_input"],

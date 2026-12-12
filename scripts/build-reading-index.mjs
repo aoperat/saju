@@ -61,14 +61,20 @@ const passages = [];
   const lines = readLines("qiongtong.txt");
   for (const element of ELEMENTS) {
     const at = lines.indexOf(`论${element}`);
-    if (at < 0) {
-      // 전사본이 미완이라 빠진 항목이 있다(예: 论金). 없는 것은 건너뛴다.
-      console.warn(`건너뜀: 궁통보감에 论${element} 항목이 없습니다`);
-      continue;
-    }
     const body = [];
-    for (let i = at + 1; i < lines.length && !(lines[i].length <= 6 && lines[i].startsWith("论")); i++) {
-      if (isProse(lines[i])) body.push(lines[i]);
+    if (at >= 0) {
+      for (let i = at + 1; i < lines.length && !(lines[i].length <= 6 && lines[i].startsWith("论")); i++) {
+        if (isProse(lines[i])) body.push(lines[i]);
+      }
+    } else {
+      // 전사본에 제목 줄만 빠진 총론이 있다(论金). 본문은 양간 머리글(论庚金) 바로 앞에 이어져 있다.
+      const yang = STEMS.find((s) => STEM_ELEMENT[s] === element);
+      const next = lines.indexOf(`论${yang}${element}`);
+      for (let i = next - 1; i >= 0 && isProse(lines[i]); i--) body.unshift(lines[i]);
+      if (body.length === 0) {
+        console.warn(`건너뜀: 궁통보감에 论${element} 항목이 없습니다`);
+        continue;
+      }
     }
     const seasonWord = { 春: ["生于春", "春月", "春"], 夏: ["夏月", "生于夏", "夏"], 秋: ["秋月", "生于秋", "秋"], 冬: ["冬月", "生于冬", "冬"] };
     for (const season of SEASONS) {

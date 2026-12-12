@@ -6,23 +6,27 @@ import {
   lunarToSolar,
   getSolarTermsOfYear,
 } from "manseryeok";
+import { clockJump, koreaClock, plusMinutes, toPresentKst } from "./koreaTime.js";
 
 export const ENGINE_VERSION = "manseryeok@2.0.0";
 
 // 계산 기준. 기준이 바뀌면 ID 도 바꾼다.
+// 옛 표준시·서머타임 환산은 그 전에는 받지 않던 1990년 이전 출생에만 걸리고,
+// 이 ID 로 이미 계산한 명식은 하나도 달라지지 않으므로 ID 를 그대로 둔다(저장한 풀이의 키에 들어간다).
 export const POLICY_ID = "kst-midnight-v1";
 export const POLICY = {
   id: POLICY_ID,
-  summary: "한국 표준시(KST) 입력값 그대로 · 자정에 날짜 바뀜 · 절입 시각 기준",
+  summary: "지금의 한국 표준시(KST) 기준 · 자정에 날짜 바뀜 · 절입 시각 기준",
   rules: [
-    "입력한 시각을 한국 표준시(KST) 그대로 씁니다. 진태양시(지역 경도) 보정은 하지 않습니다.",
+    "입력한 시각을 지금의 한국 표준시(KST, UTC+9)로 봅니다. 진태양시(지역 경도) 보정은 하지 않습니다.",
+    "서머타임을 쓰던 때(1948~51, 1955~60, 1987~88년)와 표준시가 30분 늦던 때(1954~61년)에 태어났으면, 입력한 시각을 당시 시계 시각으로 보고 지금의 표준시로 바꿔 계산합니다.",
     "일주는 자정(00:00)에 바뀝니다. 23시대는 그날의 자시(야자시)로 봅니다.",
     "연주는 입춘 절입 시각, 월주는 각 절(節)의 절입 시각을 경계로 바뀝니다.",
     "오행 분포는 천간·지지 여덟 글자의 본기만 셉니다(지장간 제외).",
   ],
 };
 
-export const SUPPORTED_YEARS = { min: 1990, max: 2026 };
+export const SUPPORTED_YEARS = { min: 1930, max: 2026 };
 
 const STEMS = ["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"];
 const BRANCHES = ["자", "축", "인", "묘", "진", "사", "오", "미", "신", "유", "술", "해"];
@@ -79,7 +83,7 @@ function countElements(pillars) {
   }));
 }
 
-// 태어난 시각(KST)에서 가장 가까운 절(節)까지 몇 분인지
+// 태어난 시각(지금의 KST)에서 가장 가까운 절(節)까지 몇 분인지
 function nearestJeol(year, month, day, hour, minute) {
   const birth = Date.UTC(year, month - 1, day, hour - 9, minute);
   let best = null;
@@ -101,10 +105,33 @@ function nearestJeol(year, month, day, hour, minute) {
   return best;
 }
 
+const pad2 = (n) => String(n).padStart(2, "0");
+
 function formatKst(ms) {
   const d = new Date(ms + 9 * 3600 * 1000);
-  const p = (n) => String(n).padStart(2, "0");
-  return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}`;
+  return `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`;
+}
+
+// 당시 시계가 지금의 표준시와 달랐던 까닭
+function oldClockReason(t) {
+  if (t.summer && t.standardMin !== 540)
+    return "태어난 때는 표준시가 지금보다 30분 늦었고, 서머타임으로 시계를 1시간 앞당겨 쓰던 기간입니다.";
+  if (t.summer) return "태어난 때는 서머타임 기간이라 시계가 지금 기준보다 1시간 빨랐습니다.";
+  return "태어난 때의 한국 표준시는 지금보다 30분 늦었습니다.";
+}
+
+/**
+ * 폼 안내용: 그 생일이 서머타임 기간인지. 날짜가 덜 채워졌거나 잘못됐으면 false.
+ * 낮 12시 기준이라 시작·끝 날의 새벽은 가리지 않는다.
+ */
+export function bornInSummerTime({ calendar, isLeapMonth = false, year, month, day }) {
+  if (![year, month, day].every(isInt)) return false;
+  try {
+    const s = calendar === "lunar" ? lunarToSolar(year, month, day, !!isLeapMonth) : { year, month, day };
+    return koreaClock(s.year, s.month, s.day, 12).summer;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -156,16 +183,21 @@ export function computeChart(input) {
     );
 
   // 2) 사주 계산. 시간을 모르면 정오 값으로 연·월·일주만 구하고 시주는 비운다.
-  const calc = (h, m) =>
+  // 입력한 시각은 당시 시계 시각이다. 서머타임·옛 표준시 기간이면 지금의 표준시로 바꿔서 넘긴다.
+  const present = (h, m) => toPresentKst(solar.year, solar.month, solar.day, h, m);
+  const jump = (h, m) => clockJump(solar.year, solar.month, solar.day, h, m);
+  const calcAt = (t) =>
     calculateFourPillars({
-      year: solar.year,
-      month: solar.month,
-      day: solar.day,
-      hour: h,
-      minute: m,
+      year: t.year,
+      month: t.month,
+      day: t.day,
+      hour: t.hour,
+      minute: t.minute,
       dayBoundary: "midnight", // 진태양시 보정(trueSolarTime)은 넘기지 않는다
       gender,
     });
+  const calc = (h, m) => calcAt(present(h, m));
+  const span = (min) => (min === 60 ? "1시간" : `${min}분`);
 
   let fp;
   let lunar;
@@ -192,22 +224,74 @@ export function computeChart(input) {
         text: `이 날은 절기가 바뀌는 날이라 태어난 시각에 따라 연주·월주가 달라집니다. 지금은 ${ganji(fp.year)}년 ${ganji(fp.month)}월로 표시했지만 ${ganji(other.year)}년 ${ganji(other.month)}월일 수도 있습니다.`,
       });
     }
+    // 당시 시계가 지금과 달랐으면 하루의 맨 앞이나 맨 뒤에 태어난 사람은 일주가 이웃 날의 것이다.
+    // 시계를 앞당긴 날의 0시대는 시계에 없던 시각이라 따지지 않는다.
+    const edge = [
+      jump(0, 0)?.kind === "gap" ? null : { calc: first, t: present(0, 0) },
+      { calc: last, t: present(23, 59) },
+    ].find((x) => x && !sameGanji(x.calc.day, fp.day));
+    // 밤에 시계를 되돌려 하루의 끝이 두 번 지나간 날(1954-03-20): 나중 쪽은 지금 시계로 다음 날이다
+    const again = jump(23, 59)?.kind === "twice" ? jump(23, 59) : null;
+    const later = again && calcAt(plusMinutes(present(23, 59), again.min));
+    if (edge) {
+      const { shiftMin } = edge.t; // 서머타임 +60, 옛 표준시 -30, 둘 다면 +30
+      const hours = shiftMin > 0 ? `00:00~00:${pad2(shiftMin - 1)}` : `23:${pad2(60 + shiftMin)}~23:59`;
+      uncertainty.push({
+        code: "day_pillar_hour_unknown",
+        text: `${oldClockReason(edge.t)} 그래서 당시 시계로 ${hours}에 태어났다면 일주는 ${ganji(fp.day)} 대신 ${ganji(edge.calc.day)}입니다.`,
+      });
+    } else if (later && !sameGanji(later.day, fp.day)) {
+      uncertainty.push({
+        code: "day_pillar_hour_unknown",
+        text: `이 날 밤에는 시계를 ${span(again.min)} 되돌려서 23:${pad2(60 - again.min)}~23:59가 두 번 있었습니다. 그중 나중 쪽에 태어났다면 일주는 ${ganji(fp.day)} 대신 ${ganji(later.day)}입니다.`,
+      });
+    }
     uncertainty.push({
       code: "luck_start_approx",
       text: "대운이 시작되는 나이는 태어난 시각에 따라 1살가량 달라질 수 있습니다.",
     });
   } else {
-    const near = nearestJeol(solar.year, solar.month, solar.day, hour, minute);
-    if (near && Math.abs(near.diffMin) <= TERM_NEAR_MINUTES) {
+    const t = present(hour, minute);
+    if (t.shiftMin !== 0) {
+      const moved = t.day !== solar.day ? (t.shiftMin > 0 ? "전날 " : "다음 날 ") : "";
       uncertainty.push({
-        code: "near_term_boundary",
-        text: `${near.name} 절입 시각(${formatKst(near.at)} KST)에서 ${Math.round(Math.abs(near.diffMin))}분 ${near.diffMin < 0 ? "전" : "후"}에 태어났습니다. 출생 시각 기록이 몇 분만 달라도 월주(입춘이면 연주까지)가 바뀔 수 있습니다.`,
+        code: "old_clock_adjusted",
+        text: `${oldClockReason(t)} 입력한 시각(${pad2(hour)}:${pad2(minute)})을 당시 시계 시각으로 보고, 지금의 한국 표준시로 ${moved}${pad2(t.hour)}:${pad2(t.minute)}에 태어난 것으로 계산했습니다.${
+          t.summer ? " 출생 기록이 서머타임을 빼고 적은 시각이라면 1시간을 더해 입력해 주세요." : ""
+        }`,
       });
     }
-    if (hour === 23) {
+    const quirk = jump(hour, minute);
+    if (quirk?.kind === "gap") {
+      uncertainty.push({
+        code: "clock_time_missing",
+        text: `이 날은 시계를 ${span(quirk.min)} 앞당긴 날이라, 입력한 시각(${pad2(hour)}:${pad2(minute)})은 당시 시계에 없던 시각입니다. 출생 시각을 다시 확인해 주세요.`,
+      });
+    } else if (quirk?.kind === "twice") {
+      const later = calcAt(plusMinutes(t, quirk.min));
+      const changed = [["연주", "year"], ["월주", "month"], ["일주", "day"], ["시주", "hour"]]
+        .filter(([, k]) => !sameGanji(later[k], fp[k]))
+        .map(([label, k]) => `${label} ${ganji(later[k])}`);
+      uncertainty.push({
+        code: "clock_time_twice",
+        text: `이 날은 시계를 ${span(quirk.min)} 되돌려서, 입력한 시각(${pad2(hour)}:${pad2(minute)})이 두 번 있었습니다. 먼저 지나간 쪽으로 계산했습니다. ${
+          changed.length ? `나중 쪽에 태어났다면 이렇게 달라집니다: ${changed.join(", ")}.` : "나중 쪽에 태어났어도 여덟 글자는 같습니다."
+        }`,
+      });
+    }
+    const near = nearestJeol(t.year, t.month, t.day, t.hour, t.minute);
+    if (near && Math.abs(near.diffMin) <= TERM_NEAR_MINUTES) {
+      // 절입 시각은 손님이 입력한 것과 같은 시계(당시 시계)로 보여 준다
+      const termAt = t.shiftMin !== 0 ? `당시 시계로 ${formatKst(near.at + t.shiftMin * 60000)}` : `${formatKst(near.at)} KST`;
+      uncertainty.push({
+        code: "near_term_boundary",
+        text: `${near.name} 절입 시각(${termAt})에서 ${Math.round(Math.abs(near.diffMin))}분 ${near.diffMin < 0 ? "전" : "후"}에 태어났습니다. 출생 시각 기록이 몇 분만 달라도 월주(입춘이면 연주까지)가 바뀔 수 있습니다.`,
+      });
+    }
+    if (t.hour === 23) {
       uncertainty.push({
         code: "late_rat_hour",
-        text: "23시대 출생입니다. 이 사이트는 자정에 날짜가 바뀌는 기준(야자시)을 쓰지만, 23시부터 다음 날로 보는 유파에서는 일주와 시주가 달라집니다.",
+        text: `${t.shiftMin !== 0 ? "지금의 표준시로 " : ""}23시대 출생입니다. 이 사이트는 자정에 날짜가 바뀌는 기준(야자시)을 쓰지만, 23시부터 다음 날로 보는 유파에서는 일주와 시주가 달라집니다.`,
       });
     }
   }

@@ -300,6 +300,62 @@ export const PASSAGES = [
     "text": "冬月之土，外寒内温，水旺才丰，金多子秀，火盛有荣，木多无咎，再加比肩扶助为隹，更喜身主康强足寿。"
   },
   {
+    "sourceId": "qiongtong:wuxing:金:春",
+    "work": "궁통보감",
+    "url": "https://zh.wikisource.org/wiki/%E7%A9%B7%E9%80%9A%E5%AE%9D%E9%89%B4",
+    "revision": "https://zh.wikisource.org/w/index.php?oldid=2294674",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "중국어 위키문헌 기여자",
+    "section": "论金 · 春",
+    "match": {
+      "dayElement": "金",
+      "season": "春"
+    },
+    "text": "生于春月，余寒未尽，贵乎火气为荣；性柔体弱，欲得厚土为助；水盛增寒，难施锋锐之势；木旺损力，有挫钝之危，金来比助，扶持最妙。比而无火，失类非良。"
+  },
+  {
+    "sourceId": "qiongtong:wuxing:金:夏",
+    "work": "궁통보감",
+    "url": "https://zh.wikisource.org/wiki/%E7%A9%B7%E9%80%9A%E5%AE%9D%E9%89%B4",
+    "revision": "https://zh.wikisource.org/w/index.php?oldid=2294674",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "중국어 위키문헌 기여자",
+    "section": "论金 · 夏",
+    "match": {
+      "dayElement": "金",
+      "season": "夏"
+    },
+    "text": "夏月之金，尤为柔弱，形质未备，尤嫌死绝。火多而却为不厌；水盛而滋润呈祥；见木而助鬼伤身；遇金而扶持精壮；土薄而最为有用；土厚而埋没无光。"
+  },
+  {
+    "sourceId": "qiongtong:wuxing:金:秋",
+    "work": "궁통보감",
+    "url": "https://zh.wikisource.org/wiki/%E7%A9%B7%E9%80%9A%E5%AE%9D%E9%89%B4",
+    "revision": "https://zh.wikisource.org/w/index.php?oldid=2294674",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "중국어 위키문헌 기여자",
+    "section": "论金 · 秋",
+    "match": {
+      "dayElement": "金",
+      "season": "秋"
+    },
+    "text": "秋月之金，当权得令，火来煅炼，遂成钟鼎之材。土多培养，反惹顽浊之气。见水则精神越秀；逢木则琢削施威；金助愈刚，刚过则决。气重愈旺，旺极则衰。"
+  },
+  {
+    "sourceId": "qiongtong:wuxing:金:冬",
+    "work": "궁통보감",
+    "url": "https://zh.wikisource.org/wiki/%E7%A9%B7%E9%80%9A%E5%AE%9D%E9%89%B4",
+    "revision": "https://zh.wikisource.org/w/index.php?oldid=2294674",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "attribution": "중국어 위키문헌 기여자",
+    "section": "论金 · 冬",
+    "match": {
+      "dayElement": "金",
+      "season": "冬"
+    },
+    "text": "冬月之金，形寒性冷；木多则难施琢削之功；水盛未免沉潜之患。土能制水，金体不寒，火来助土，子母成功，喜比肩聚气相扶，欲官印温养为利。"
+  },
+  {
     "sourceId": "qiongtong:wuxing:水:春",
     "work": "궁통보감",
     "url": "https://zh.wikisource.org/wiki/%E7%A9%B7%E9%80%9A%E5%AE%9D%E9%89%B4",
