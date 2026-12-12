@@ -122,7 +122,9 @@ describe("주제 알아보기와 구절 고르기", () => {
 
   it("자평진전은 태어난 달의 격에 맞는 장 하나만 넣는다", () => {
     const ids = (pillars, topic) => selectConsultPassages(pillars, topic).map((p) => p.sourceId);
-    const of = (list, prefix) => list.filter((id) => id.startsWith(prefix));
+    // 일간의 힘을 읽는 원리(得時不旺失時不弱)는 모든 주제에 들어가므로 따로 본다
+    const of = (list, prefix) => list.filter((id) => id.startsWith(prefix) && id !== "zhenquan:deshi");
+    for (const t of CONSULT_TOPICS) expect(ids(chart.pillars, t.key)).toContain("zhenquan:deshi");
     // 1990-05-15 는 경(庚)일 사(巳)월생: 달의 본기 병화가 경금에게 편관이다
     expect(of(ids(chart.pillars, "work"), "zhenquan:")).toEqual(["zhenquan:ge:pianguan"]);
     expect(of(ids(chart.pillars, "money"), "zhenquan:")).toEqual(["zhenquan:ge:pianguan"]);
@@ -298,7 +300,8 @@ describe("주제 알아보기와 구절 고르기", () => {
 
   it("스캔 판독본 구절은 퍼블릭 도메인 표시와 그 쪽을 여는 링크를 달고, 못 읽은 글자 표시가 없다", () => {
     const scanned = TOPIC_PASSAGES.filter((p) => /^(zhenquan|shenfeng|shenfeng-up|yuanhai-j5|yuanhai-up):/.test(p.sourceId));
-    expect(scanned.length).toBe(186);
+    // 186개 + 일간의 힘을 읽는 원리(論十干有得時不旺失時不弱) 1개
+    expect(scanned.length).toBe(187);
     // 위키문헌의 미완 간체 전사본(yuanhai:)은 1926년 활자본 판독본으로 바꿨다
     expect(TOPIC_PASSAGES.some((p) => p.sourceId.startsWith("yuanhai:"))).toBe(false);
     for (const p of scanned) {
@@ -308,7 +311,7 @@ describe("주제 알아보기와 구절 고르기", () => {
     }
   });
 
-  it("한 번에 보내는 구절은 20개, 9천 자를 넘지 않는다", () => {
+  it("한 번에 보내는 구절은 21개, 9천 자를 넘지 않는다", () => {
     const STEMS = ["갑", "을", "병", "정", "무", "기", "경", "신", "임", "계"];
     const BRANCHES = ["자", "축", "인", "묘", "진", "사", "오", "미", "신", "유", "술", "해"];
     // 태어난 시는 열두 시와 모르는 경우까지 모두 본다
@@ -331,7 +334,8 @@ describe("주제 알아보기와 구절 고르기", () => {
         }
       }
     }
-    expect(most).toBeLessThanOrEqual(20);
+    // 20개 + 모든 주제에 붙는 일간의 힘 원리 구절 1개
+    expect(most).toBeLessThanOrEqual(21);
   });
 
   it("태어난 시를 모르면 시 구절을 넣지 않고, 성향 구절은 일간 오행에 맞는 것만 넣는다", () => {

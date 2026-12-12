@@ -1,9 +1,10 @@
 import { POLICY } from "../saju/chart.js";
+import { dayMasterFacts } from "../saju/strength.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 
 /**
- * 명식 상세: 날짜(양력·음력), 기둥별 십신, 공망, 대운 방향, 계산 기준, 유의점.
+ * 명식 상세: 날짜(양력·음력), 기둥별 십신, 공망, 대운 방향, 일간의 힘(월령·뿌리), 계산 기준, 유의점.
  * 여기 나오는 값은 모두 계산 엔진에서 온 것이다.
  */
 const ChartDetails = ({ chart }) => {
@@ -15,6 +16,7 @@ const ChartDetails = ({ chart }) => {
     { label: "연주", p: pillars.year },
   ];
   const luck = derived.luck;
+  const dm = dayMasterFacts(pillars);
 
   return (
     <div className="rz-card space-y-5">
@@ -41,6 +43,16 @@ const ChartDetails = ({ chart }) => {
             </dd>
           </>
         )}
+        <dt >월령</dt>
+        <dd>
+          일간 {dm.element} · {dm.state}({{ 왕: "旺", 상: "相", 휴: "休", 수: "囚", 사: "死" }[dm.state]}) · {dm.inSeason ? "득령" : "실령"}
+        </dd>
+        <dt >뿌리</dt>
+        <dd>
+          {dm.roots.length
+            ? dm.roots.map((r) => `${r.seat} ${r.branch}(${r.weight === "무거움" ? "무거움" : "가벼움"}·${r.why})`).join(" · ")
+            : "지지에 없음"}
+        </dd>
       </dl>
 
       <div className="grid grid-cols-4 gap-2 text-center">

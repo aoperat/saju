@@ -269,6 +269,8 @@ const scanMeta = (sourceId, page) => {
   chapter("論妻子", "qizi", ["relation", "match"]);
   chapter("論刑衝會合解法", "xingchong", ["match"]);
   chapter("論行運", "xingyun", ["flow"]);
+  // 일간의 힘을 월령과 뿌리로 함께 보는 원리. src/saju/strength.js 의 계산값을 읽는 근거라 모든 주제에 보낸다.
+  chapter("論十干有得時不旺失時不弱", "deshi", ["*"]);
   // 격(格)을 다룬 장: 태어난 달이 일간에게 무엇인지(월령)에 맞는 장만 쓴다. 뒤의 取運 장은 운의 흐름을 묻는 질문에 쓴다.
   const frames = [
     ["正官", "zhengguan"],
