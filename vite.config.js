@@ -1,14 +1,14 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
-// 개발 서버에서도 /api/reading, /api/consult 가 운영 서버(server/index.mjs)와 같은 코드로 돌게 한다.
+// 개발 서버에서도 /api/reading, /api/consult, /api/report 가 운영 서버(server/index.mjs)와 같은 코드로 돌게 한다.
 // API 키는 서버 쪽 환경 변수(.env.local 의 ANTHROPIC_API_KEY)로만 읽고 브라우저 번들에 넣지 않는다.
 function readingApiDev(mode) {
   return {
     name: "saju-reading-api-dev",
     apply: "serve",
     configureServer(server) {
-      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_"]);
+      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_", "REPORT_"]);
       const getEnv = () => ({ ...fileEnv, ...process.env });
       const send = (res, status, body) => {
         res.statusCode = status;
@@ -31,6 +31,21 @@ function readingApiDev(mode) {
           send(res, out.status, out.body);
         } catch {
           fail(res, 500, "server", "풀이 서버 오류입니다.");
+        }
+      });
+
+      // 한 해 리포트: 준비 중인 유료 상품이라 REPORT_PREVIEW=1 일 때만 연다
+      server.middlewares.use("/api/report", async (req, res) => {
+        if (getEnv().REPORT_PREVIEW !== "1") return fail(res, 404, "not_found", "없는 주소입니다.");
+        if (req.method !== "POST") return fail(res, 405, "method", "POST 만 지원합니다.");
+        try {
+          const { createYearReportService, REPORT_MAX_BODY_BYTES } = await server.ssrLoadModule("/server/reading/yearReport.js");
+          const body = await readBody(req, REPORT_MAX_BODY_BYTES);
+          if (!body) return bad(res);
+          const out = await createYearReportService({ getEnv })(body);
+          send(res, out.status, out.body);
+        } catch {
+          fail(res, 500, "server", "리포트 서버 오류입니다.");
         }
       });
 
@@ -70,6 +85,10 @@ export default defineConfig(({ mode }) => ({
     // 풀이 서버가 받은 풀이를 저장하도록 설정돼 있는지(화면 안내 문구와 자동 불러오기에 쓴다). 폴더 경로는 넣지 않는다.
     __READING_STORE__: JSON.stringify(
       !!(loadEnv(mode, process.cwd(), "READING_").READING_STORE_DIR || process.env.READING_STORE_DIR)
+    ),
+    // 한 해 리포트 구역을 화면에 보일지(준비 중인 유료 상품. REPORT_PREVIEW=1 일 때만)
+    __REPORT_PREVIEW__: JSON.stringify(
+      (loadEnv(mode, process.cwd(), "REPORT_").REPORT_PREVIEW || process.env.REPORT_PREVIEW) === "1"
     ),
   },
   base: "/",

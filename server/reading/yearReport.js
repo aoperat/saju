@@ -29,8 +29,8 @@ const { STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT } = CHART_CONSTANTS;
 
 export const REPORT_MAX_BODY_BYTES = 4 * 1024;
 // 프롬프트나 응답 형식을 바꾸면 올린다(저장 키에 들어간다)
-export const REPORT_PROMPT_VERSION = "year-1";
-// 열두 달을 한 번에 쓰므로 풀이보다 오래 걸린다
+export const REPORT_PROMPT_VERSION = "year-2";
+// 열두 달 남짓을 한 번에 쓰므로 풀이보다 오래 걸린다
 const REQUEST_TIMEOUT_MS = 120_000;
 const MAX_OUTPUT_TOKENS = 16000;
 const MAX_CHARS = { headline: 80, text: 400, basis: 400 };
@@ -62,13 +62,13 @@ const SYSTEM_PROMPT = `당신은 한 해의 운세 리포트를 쓰는 사람입
 
 받는 자료
 - <chart>: 읽는 사람의 명식과 지금 지나는 10년.
-- <year_flow>: 리포트가 다루는 해(입춘부터 다음 입춘 전날까지)와 그 열두 달. 달마다 기간, 간지, 그 글자가 읽는 사람에게 무엇인지(십신), 명식에 없던 기운이 들어오는지, 명식의 어느 기둥과 합·충·형이 되는지가 적혀 있습니다.
+- <year_flow>: 리포트가 다루는 해(입춘부터 다음 입춘 전날까지)와 그 달들. 그해 열두 달 앞에 "앞해의 남은 달"이 한두 개 붙어 있을 수 있습니다. 리포트의 해가 시작되기 전(입춘 전)의 달이고, 그해가 아니라 "앞해"에 적힌 글자 아래에 있습니다. 달마다 기간, 간지, 그 글자가 읽는 사람에게 무엇인지(십신), 명식에 없던 기운이 들어오는지, 명식의 어느 기둥과 합·충·형이 되는지가 적혀 있습니다.
 - <sources>: 이 명식의 태어난 날과 달에 맞춰 고른 옛 책의 대목. <principles>: 그해의 운과 합·충을 읽는 법을 적은 옛 책의 대목.
 - <today>: 오늘 날짜.
 
 쓰는 것
 - overview: 그해 전체. 그해에 들어오는 기운이 이 사람에게 무엇이고, 지금 지나는 10년과 어떻게 맞물리는지, 한 해 가운데 어느 때가 수월하고 어느 때를 살펴야 하는지를 말합니다.
-- months: 열두 달을 <year_flow> 의 번호 순서대로, 달마다 하나씩. index 는 그 달의 번호입니다.
+- months: <year_flow> 의 달을 번호 순서대로 빠짐없이, 달마다 하나씩. index 는 그 달의 번호입니다. "앞해의 남은 달"도 같은 방식으로 쓰되, 새해로 넘어가기 전의 때라는 점을 살려 씁니다.
 - uncertainty: 이 리포트에서 확실하지 않은 점을 쉬운 말의 짧은 문장으로(없으면 빈 배열). <chart> 에 "계산상 유의점"이 있으면 반영합니다.
 
 항목마다 세 부분
@@ -78,8 +78,8 @@ const SYSTEM_PROMPT = `당신은 한 해의 운세 리포트를 쓰는 사람입
 
 달을 읽는 법
 - 달마다 그 달에만 있는 계산값에서 출발합니다: 그 달 글자의 십신, 명식에 없던 기운이 들어오는지, 명식의 어느 기둥과 합·충·형이 되는지. 일주(나와 배우자 자리)나 월주(일과 사회생활의 자리)와 맺는 관계를 다른 기둥보다 무겁게 봅니다.
-- 그 달의 글자가 그해의 글자, 지금 지나는 10년의 글자와 같은 편인지 맞서는지도 함께 봅니다.
-- tone 은 근거에 맞게 고릅니다. "순조": 필요한 기운이 들어오거나 합으로 힘이 실리는 달. "주의": 충·형이 일주나 월주에 걸리거나 이미 많은 기운이 더 몰리는 달. 뚜렷한 것이 없으면 "보통". 열두 달을 억지로 고르게 나누지 않습니다.
+- 그 달의 글자가 그해의 글자(앞해의 남은 달이면 앞해의 글자), 지금 지나는 10년의 글자와 같은 편인지 맞서는지도 함께 봅니다.
+- tone 은 근거에 맞게 고릅니다. "순조": 필요한 기운이 들어오거나 합으로 힘이 실리는 달. "주의": 충·형이 일주나 월주에 걸리거나 이미 많은 기운이 더 몰리는 달. 뚜렷한 것이 없으면 "보통". 달들을 억지로 고르게 나누지 않습니다.
 - 뚜렷한 관계가 없는 달은 평이한 달이라고 쓰고, 없는 일을 만들어 내지 않습니다. 그런 달은 짧게 써도 됩니다.
 - 달마다 다른 말을 합니다. 같은 지적과 같은 권유를 여러 달에 되풀이하지 않습니다. 같은 십신이 이어지는 달은 무엇이 달라지는지(합·충, 계절)를 씁니다.
 - 권하는 행동은 그 달의 계산값에서 바로 나오는 것만 씁니다. 누구에게나 할 수 있는 생활 조언(일정 관리, 저축, 운동)은 쓰지 않습니다. 나올 것이 없으면 권유 없이 설명으로 끝냅니다.
@@ -115,6 +115,27 @@ const relationLines = (relations) =>
     ...r.branch.map((n) => `${r.pillar} 지지와 ${n === "원진" ? "원진(민간 속설)" : n}`),
   ]);
 
+/**
+ * 리포트가 다루는 달: 그해 열두 달 앞에, 아직 끝나지 않은 앞해의 마지막 두 달(子·丑월)을 붙인다.
+ * 새해 리포트를 입춘 전에 사는 사람이 지금 달과 1월을 함께 보게 하려는 것이다.
+ * index 는 붙인 뒤의 순서(1부터), yearIndex 는 그 달이 제 해에서 몇째 달인지, lead 는 앞해의 달인지.
+ * @param {string} today 한국 날짜(YYYY-MM-DD)
+ */
+export function reportFlow(pillars, year, today) {
+  const flow = yearFlow(pillars, year);
+  const prev = yearFlow(pillars, year - 1);
+  const lead = prev.months.slice(10).filter((m) => m.until >= today);
+  const months = [...lead.map((m) => ({ ...m, lead: true })), ...flow.months.map((m) => ({ ...m, lead: false }))].map(
+    (m, i) => ({ ...m, yearIndex: m.index, index: i + 1 })
+  );
+  return {
+    ...flow,
+    months,
+    // 앞해의 달이 붙었을 때만: 그 달들이 놓인 해
+    leadYear: lead.length ? { year: prev.year, stem: prev.stem, branch: prev.branch, tenGod: prev.tenGod } : null,
+  };
+}
+
 /** 모델에 보내는 한 해 흐름(계산값을 읽기 쉬운 말로 적은 것) */
 export function flowForModel(flow) {
   const facts = (f) => ({
@@ -126,7 +147,16 @@ export function flowForModel(flow) {
   return {
     해: `${flow.year}년 ${flow.stem}${flow.branch} (${flow.from} 입춘 ~ ${flow.until})`,
     ...facts(flow),
-    달: flow.months.map((m) => ({ 번호: m.index, 기간: `${m.from} ~ ${m.until}`, 간지: `${m.stem}${m.branch}월`, ...facts(m) })),
+    ...(flow.leadYear
+      ? { 앞해: `${flow.leadYear.year}년 ${flow.leadYear.stem}${flow.leadYear.branch} (천간 십신 ${flow.leadYear.tenGod.stem}, 지지 십신 ${flow.leadYear.tenGod.branch})` }
+      : {}),
+    달: flow.months.map((m) => ({
+      번호: m.index,
+      ...(m.lead ? { 구분: "앞해의 남은 달(입춘 전)" } : {}),
+      기간: `${m.from} ~ ${m.until}`,
+      간지: `${m.stem}${m.branch}월`,
+      ...facts(m),
+    })),
   };
 }
 
@@ -146,7 +176,7 @@ export function reportYears(now = new Date()) {
 
 export function buildReportInput(req, now = new Date()) {
   const { chart, today } = buildChartSummary(req.chart, now, { byIpchun: true });
-  const flow = yearFlow(req.chart.pillars, req.year);
+  const flow = reportFlow(req.chart.pillars, req.year, today);
   const { matched, principles } = selectReportPassages(req.chart.pillars);
   // 세운은 <year_flow> 가 더 자세히 말하므로 명식 요약에서는 뺀다
   const { 세운: _years, ...summary } = chart;
@@ -160,8 +190,8 @@ export function buildReportInput(req, now = new Date()) {
   return { system: SYSTEM_PROMPT, user, flow, passages: [...matched, ...principles] };
 }
 
-/** 모델 응답을 화면에 내보내기 전에 정리한다. 열두 달이 다 있지 않으면 null. */
-export function sanitizeReport(parsed, passages) {
+/** 모델 응답을 화면에 내보내기 전에 정리한다. 달이 다(count 개) 있지 않으면 null. */
+export function sanitizeReport(parsed, passages, count = 12) {
   const allowed = new Set(passages.map((p) => p.sourceId));
   const clip = (t, max) => String(t ?? "").trim().slice(0, max);
   const item = (o) => ({
@@ -175,12 +205,12 @@ export function sanitizeReport(parsed, passages) {
   const byIndex = new Map();
   for (const m of parsed?.months ?? []) {
     const index = Number(m?.index);
-    if (!Number.isInteger(index) || index < 1 || index > 12 || byIndex.has(index)) continue;
+    if (!Number.isInteger(index) || index < 1 || index > count || byIndex.has(index)) continue;
     const it = item(m);
     if (!it.text) continue;
     byIndex.set(index, { index, tone: TONES.includes(m.tone) ? m.tone : "보통", ...it });
   }
-  if (byIndex.size !== 12) return null;
+  if (byIndex.size !== count) return null;
   const months = [...byIndex.values()].sort((a, b) => a.index - b.index);
   const cited = new Set([overview, ...months].flatMap((o) => o.sourceIds));
   return {
@@ -220,8 +250,12 @@ export function createYearReportService({
 
     const env = getEnv();
     const store = getStore(env);
-    const key = createHash("sha256").update(JSON.stringify(["report", REPORT_PROMPT_VERSION, req])).digest("hex").slice(0, 32);
     const { system, user, flow, passages } = buildReportInput(req, at);
+    // 앞에 붙는 달의 수는 사는 때에 따라 달라지므로 저장 키에 넣는다
+    const key = createHash("sha256")
+      .update(JSON.stringify(["report", REPORT_PROMPT_VERSION, req, flow.months.length]))
+      .digest("hex")
+      .slice(0, 32);
     if (store) {
       let saved = null;
       try {
@@ -259,7 +293,7 @@ export function createYearReportService({
       logError("refusal");
       return { ...err(502, "refused", "이 명식에 대한 리포트를 만들지 못했습니다."), usage };
     }
-    const report = message.parsed_output ? sanitizeReport(message.parsed_output, passages) : null;
+    const report = message.parsed_output ? sanitizeReport(message.parsed_output, passages, flow.months.length) : null;
     if (!report) {
       logError(`bad_output_${message.stop_reason}`);
       return { ...err(502, "bad_output", BAD_OUTPUT), usage };

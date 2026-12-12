@@ -130,7 +130,7 @@ export const ReadingGate = ({ status, message, onRequest, glyphs }) => {
 };
 
 /** 근거 배지: 인용한 원전 구절로 가는 링크, 없으면 ‘근거 없음’ */
-const CiteBadges = ({ item, sources }) => {
+const CiteBadges = ({ item, sources, anchor = "source" }) => {
   const cited = (item.sourceIds ?? [])
     .map((id) => sources.findIndex((s) => s.sourceId === id))
     .filter((i) => i >= 0);
@@ -140,7 +140,7 @@ const CiteBadges = ({ item, sources }) => {
         cited.map((i) => (
           <a
             key={i}
-            href={`#source-${i + 1}`}
+            href={`#${anchor}-${i + 1}`}
             className="rz-cite"
           >
             근거 {i + 1} · {sources[i].work} {sources[i].section}
@@ -160,13 +160,14 @@ const CiteBadges = ({ item, sources }) => {
  * - 새 풀이(headline 있음): 한 줄 결론을 굵게, 쉬운 설명을 본문으로, 용어·원전 근거는 ‘왜 이렇게 보나요?’로 접어 둔다.
  * - 옛 풀이(headline 없음: 전에 저장한 풀이, 브라우저 기록): 단락과 근거 배지를 예전처럼 그대로 보여 준다.
  */
-export const Cited = ({ item, sources, className = "text-sm text-stone-300 leading-relaxed" }) => {
+// anchor: 근거 배지가 가리키는 원전 목록의 이름(풀이와 리포트가 한 화면에 함께 있어 구분한다)
+export const Cited = ({ item, sources, className = "text-sm text-stone-300 leading-relaxed", anchor = "source" }) => {
   if (!item) return null;
   if (!item.headline) {
     return (
       <div>
         <p className={className}>{item.text}</p>
-        <CiteBadges item={item} sources={sources} />
+        <CiteBadges item={item} sources={sources} anchor={anchor} />
       </div>
     );
   }
@@ -177,14 +178,14 @@ export const Cited = ({ item, sources, className = "text-sm text-stone-300 leadi
       <details className="rz-why">
         <summary>왜 이렇게 보나요?</summary>
         {item.basis && <p className="rz-why-text">{item.basis}</p>}
-        <CiteBadges item={item} sources={sources} />
+        <CiteBadges item={item} sources={sources} anchor={anchor} />
       </details>
     </div>
   );
 };
 
 /** 인용한 원전 구절 목록 */
-export const SourceList = ({ reading, model, savedAt }) => (
+export const SourceList = ({ reading, model, savedAt, anchor = "source" }) => (
   <div className="rz-card space-y-3">
     <p className="rz-kicker"><b>典</b> 근거 원전</p>
     {reading.sources.length === 0 && (
@@ -193,7 +194,7 @@ export const SourceList = ({ reading, model, savedAt }) => (
     {reading.sources.map((s, i) => (
       <details
         key={s.sourceId}
-        id={`source-${i + 1}`}
+        id={`${anchor}-${i + 1}`}
         className="rz-source scroll-mt-20"
       >
         <summary className="cursor-pointer text-sm text-stone-200">

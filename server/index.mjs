@@ -12,6 +12,7 @@ import {
   consultLimits,
   CONSULT_MAX_BODY_BYTES,
 } from "./reading/consult.js";
+import { createYearReportService, REPORT_MAX_BODY_BYTES } from "./reading/yearReport.js";
 import { createRateLimiter } from "./rateLimit.js";
 import { readJsonBody } from "./readJsonBody.js";
 
@@ -49,6 +50,9 @@ const limiter = createRateLimiter({
   daily: num(env.READING_DAILY_LIMIT, 100),
 });
 const handleReading = createReadingService({ getEnv: () => env });
+// 한 해 리포트는 유료 상품으로 준비 중이다. 이용권 확인을 붙이기 전까지는 REPORT_PREVIEW=1 일 때만 연다.
+const REPORT_PREVIEW = env.REPORT_PREVIEW === "1";
+const handleReport = createYearReportService({ getEnv: () => env });
 const consultLimiter = createRateLimiter(consultLimits(env));
 const consult = createConsultGate({ service: createConsultService({ getEnv: () => env }), limiter: consultLimiter });
 
@@ -122,6 +126,27 @@ async function readingRoute(req, res) {
     const s = limiter.stats();
     log(`reading ${out.status}${out.body?.cached ? " saved" : ""} ${Date.now() - started}ms today=${s.used}/${s.daily}`);
   }
+  sendJson(res, out.status, out.body);
+}
+
+// 미리보기 동안은 풀이와 같은 한도(접속 주소당 시간당, 하루 전체)를 함께 쓴다.
+async function reportRoute(req, res) {
+  if (!REPORT_PREVIEW) return fail(res, 404, "not_found", "없는 주소입니다.");
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return fail(res, 405, "method", "POST 만 지원합니다.");
+  }
+  const started = Date.now();
+  const body = await readJsonBody(req, REPORT_MAX_BODY_BYTES);
+  if (!body) return badRequest(res);
+  if (!limiter.take(clientKey(req))) {
+    res.setHeader("Retry-After", "3600");
+    return fail(res, 429, "rate_limit", "요청이 너무 잦습니다. 한 시간쯤 뒤에 다시 시도해 주세요.");
+  }
+  if (limiter.dailyLeft() <= 0) return fail(res, 429, "daily_limit", "오늘 한도가 모두 찼습니다. 내일 다시 시도해 주세요.");
+  const out = await handleReport(body);
+  if (out.usage) limiter.spend();
+  log(`report ${out.status}${out.body?.cached ? " saved" : ""} ${Date.now() - started}ms${out.usage ? ` in=${out.usage.input} out=${out.usage.output}` : ""}`);
   sendJson(res, out.status, out.body);
 }
 
@@ -203,6 +228,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === "/api/reading") return await readingRoute(req, res);
     if (pathname === "/api/consult") return await consultRoute(req, res);
+    if (pathname === "/api/report") return await reportRoute(req, res);
     if (pathname.startsWith("/api/")) return fail(res, 404, "not_found", "없는 주소입니다.");
     return staticRoute(req, res, pathname);
   } catch {
@@ -222,6 +248,7 @@ server.listen(PORT, HOST, () => {
   log(`사주 서버 시작 http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`);
   log(`  API 키 ${env.ANTHROPIC_API_KEY ? "있음" : "없음(풀이 불가)"} · 풀이 저장 ${env.READING_STORE_DIR ? "켬" : "끔"} · 접속 범위 ${HOST === "127.0.0.1" ? "이 PC 만" : HOST}`);
   log(`  풀이 제한: 접속 주소당 시간당 ${num(env.READING_LIMIT_PER_HOUR, 6)}회, 하루 전체 ${num(env.READING_DAILY_LIMIT, 100)}회`);
+  log(`  한 해 리포트 미리보기 ${REPORT_PREVIEW ? "켬" : "끔"}`);
   log(`  상담 제한: 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회`);
 });
 for (const sig of ["SIGINT", "SIGTERM"])

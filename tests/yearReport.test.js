@@ -6,6 +6,7 @@ import {
   createYearReportService,
   buildReportInput,
   sanitizeReport,
+  reportFlow,
   selectReportPassages,
   reportYears,
 } from "../server/reading/yearReport.js";
@@ -16,9 +17,9 @@ const request = (year = 2027) => ({ chart: toReadingRequest(chart, { year: 2026,
 const NOW = new Date("2026-12-12T03:00:00Z");
 
 const item = (n, extra = {}) => ({ headline: `결론 ${n}`, text: `설명 ${n}`, basis: `근거 ${n}`, sourceIds: [], ...extra });
-const goodOutput = (over = {}) => ({
+const goodOutput = (over = {}, count = 14) => ({
   overview: item("총평"),
-  months: Array.from({ length: 12 }, (_, i) => ({ index: i + 1, tone: "보통", ...item(i + 1) })),
+  months: Array.from({ length: count }, (_, i) => ({ index: i + 1, tone: "보통", ...item(i + 1) })),
   uncertainty: [],
   ...over,
 });
@@ -54,9 +55,26 @@ describe("모델에 보내는 내용", () => {
     expect(reportYears(new Date("2027-02-04T03:00:00Z"))).toEqual([2027, 2028]);
   });
 
-  it("열두 달의 기간·간지·십신·관계가 계산값 그대로 들어간다", () => {
+  it("입춘 전에 사면 아직 끝나지 않은 앞해의 달(子·丑월)이 앞에 붙는다", () => {
+    const pillars = request().chart.pillars;
+    const dec = reportFlow(pillars, 2027, "2026-12-12");
+    expect(dec.months.map((m) => m.stem + m.branch).slice(0, 3)).toEqual(["경자", "신축", "임인"]);
+    expect(dec.months.map((m) => m.index)).toEqual(Array.from({ length: 14 }, (_, i) => i + 1));
+    expect(dec.months[1]).toMatchObject({ lead: true, yearIndex: 12, from: "2027-01-05", until: "2027-02-03" });
+    expect(dec.months[2]).toMatchObject({ lead: false, yearIndex: 1, from: "2027-02-04" });
+    expect(dec.leadYear).toMatchObject({ year: 2026, stem: "병", branch: "오" });
+    // 1월 중순에 사면 丑월만, 입춘 뒤에 그해 것을 사면 붙지 않는다
+    expect(reportFlow(pillars, 2027, "2027-01-20").months).toHaveLength(13);
+    const after = reportFlow(pillars, 2027, "2027-02-10");
+    expect(after.months).toHaveLength(12);
+    expect(after.leadYear).toBeNull();
+  });
+
+  it("달의 기간·간지·십신·관계가 계산값 그대로 들어간다", () => {
     const { user, flow } = buildReportInput(request(), NOW);
-    expect(flow.months).toHaveLength(12);
+    expect(flow.months).toHaveLength(14);
+    expect(user).toContain("앞해의 남은 달(입춘 전)");
+    expect(user).toContain("2026년 병오");
     expect(user).toContain("2027년 정미 (2027-02-04 입춘 ~ 2028-02-03)");
     for (const m of flow.months) {
       expect(user).toContain(`"간지": "${m.stem}${m.branch}월"`);
@@ -85,22 +103,25 @@ describe("응답 정리", () => {
   const passages = [{ sourceId: "a", work: "책", section: "대목", text: "글" }, { sourceId: "b", work: "책", section: "대목2", text: "글" }];
 
   it("보내지 않은 출처는 버리고, 인용한 출처만 목록에 남긴다", () => {
-    const out = sanitizeReport(goodOutput({ overview: item("총평", { sourceIds: ["a", "지어낸것"] }) }), passages);
+    const out = sanitizeReport(goodOutput({ overview: item("총평", { sourceIds: ["a", "지어낸것"] }) }, 12), passages);
     expect(out.overview.sourceIds).toEqual(["a"]);
     expect(out.sources.map((s) => s.sourceId)).toEqual(["a"]);
   });
 
   it("달이 빠지거나 겹치면 받지 않는다", () => {
-    const eleven = goodOutput();
+    const eleven = goodOutput({}, 12);
     eleven.months.pop();
     expect(sanitizeReport(eleven, passages)).toBeNull();
-    const dup = goodOutput();
+    const dup = goodOutput({}, 12);
     dup.months[11].index = 1;
     expect(sanitizeReport(dup, passages)).toBeNull();
+    // 앞해의 달이 붙어 열네 달을 기다리는데 열두 달만 오면 받지 않는다
+    expect(sanitizeReport(goodOutput({}, 12), passages, 14)).toBeNull();
+    expect(sanitizeReport(goodOutput({}, 14), passages, 14).months).toHaveLength(14);
   });
 
   it("순서가 뒤섞여 와도 번호 순으로 돌려준다", () => {
-    const shuffled = goodOutput();
+    const shuffled = goodOutput({}, 12);
     shuffled.months.reverse();
     expect(sanitizeReport(shuffled, passages).months.map((m) => m.index)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
@@ -111,8 +132,8 @@ describe("리포트 서비스", () => {
     const { handle, calls } = service({ parse: () => fakeMessage(goodOutput()) });
     const out = await handle(request());
     expect(out.status).toBe(200);
-    expect(out.body.report.months).toHaveLength(12);
-    expect(out.body.flow.months[0]).toMatchObject({ index: 1, stem: "임", branch: "인", from: "2027-02-04" });
+    expect(out.body.report.months).toHaveLength(14);
+    expect(out.body.flow.months[2]).toMatchObject({ index: 3, stem: "임", branch: "인", from: "2027-02-04" });
     expect(out.usage).toEqual({ input: 9000, output: 5000 });
     expect(calls).toHaveLength(1);
   });
@@ -131,9 +152,12 @@ describe("리포트 서비스", () => {
     expect((await handle(request())).body.cached).toBe(false);
     const again = await handle(request());
     expect(again.body.cached).toBe(true);
-    expect(again.body.flow.months).toHaveLength(12);
+    expect(again.body.flow.months).toHaveLength(14);
     expect(calls).toHaveLength(1);
-    expect((await handle(request(2026))).body.cached).toBe(false);
+    // 다른 해는 따로 만든다(2026년 것은 앞에 붙는 달이 없어 열두 달이고, 번호를 벗어난 달은 버린다)
+    const other = await handle(request(2026));
+    expect(other.body.cached).toBe(false);
+    expect(other.body.report.months).toHaveLength(12);
     expect(store.size()).toBe(2);
   });
 

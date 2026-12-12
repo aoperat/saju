@@ -5,6 +5,7 @@ import { toReadingRequest } from "./saju/readingRequest.js";
 import ProductRecommendation from "./components/ProductRecommendation.jsx";
 import ChartDetails from "./components/ChartDetails.jsx";
 import Consult from "./components/Consult.jsx";
+import YearReport from "./components/YearReport.jsx";
 import { ReadingGate, Cited, SourceList } from "./components/Reading.jsx";
 import LoadingRitual from "./components/motion/LoadingRitual.jsx";
 import SajuPillars from "./components/motion/SajuPillars.jsx";
@@ -696,10 +697,25 @@ const App = () => {
               />
             </section>
 
+            {/* 한 해 리포트(준비 중인 유료 상품): REPORT_PREVIEW=1 로 켰을 때만 보인다. 명식이 바뀌면 처음 상태로 돌아간다 */}
+            {__REPORT_PREVIEW__ && (
+            <section className="cz-scene" data-cosmos="river" data-reveal-group>
+              <p className="cz-mark"><b>06</b><strong>年</strong><span>한 해, 달마다의 흐름</span></p>
+              <div className="cz-window" data-no-reveal aria-hidden="true" />
+              <YearReport
+                key={Object.values(analysisResult.chart.pillars)
+                  .filter(Boolean)
+                  .map((p) => p.stemHanja + p.branchHanja)
+                  .join("") + analysisResult.chart.solar.year + analysisResult.chart.gender}
+                chart={analysisResult.chart}
+              />
+            </section>
+            )}
+
             {/* 부족한 오행 제품 추천 — SHOW_SHOP 이 꺼져 있으면 통째로 숨긴다 */}
             {SHOW_SHOP && (
             <section className="cz-scene" data-cosmos="elements" data-reveal-group>
-              <p className="cz-mark"><b>06</b><strong>補</strong><span>모자란 기운 채우기</span></p>
+              <p className="cz-mark"><b>07</b><strong>補</strong><span>모자란 기운 채우기</span></p>
               <div className="cz-window" data-no-reveal aria-hidden="true" />
             <ProductRecommendation
               weakElements={analysisResult.weakElements}

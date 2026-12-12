@@ -595,3 +595,43 @@ a.rz-cite:hover { background: rgba(245, 198, 106, 0.18); }
 @media (prefers-reduced-motion: reduce) {
   .rz-ask-dot { animation: none; }
 }
+
+/* ───── 한 해 리포트 (年運) ───── */
+.yr-strip { --yr-good: #8fd6b4; --yr-even: #6f7376; --yr-care: var(--cz-ember); }
+.yr-strip ol { display: grid; grid-template-columns: repeat(var(--yr-n), minmax(0, 1fr)); gap: 4px; }
+.yr-strip a { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 10px 0 8px; border-radius: 8px; border: 1px solid transparent; color: var(--cz-mute); transition: background 0.2s ease, border-color 0.2s ease; }
+.yr-strip a:hover, .yr-strip a:focus-visible { background: rgba(255, 255, 255, 0.05); border-color: rgba(255, 255, 255, 0.12); outline: none; }
+.yr-strip a i { width: 100%; max-width: 22px; height: 34px; border-radius: 4px; background: var(--yr-even); opacity: 0.45; }
+.yr-strip a.is-good i { background: var(--yr-good); opacity: 1; height: 34px; }
+.yr-strip a.is-care i { background: var(--yr-care); opacity: 1; }
+.yr-strip a span { font-family: var(--cz-mono); font-size: 10.5px; white-space: nowrap; }
+.yr-strip a.is-now { border-color: var(--cz-gold); }
+.yr-strip a.is-now span { color: var(--cz-gold); }
+.yr-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin-top: 14px; font-size: 12px; color: var(--cz-mute); }
+.yr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.yr-legend i { width: 9px; height: 9px; border-radius: 2px; background: var(--yr-even); opacity: 0.45; }
+.yr-legend .is-good i { background: var(--yr-good); opacity: 1; }
+.yr-legend .is-care i { background: var(--yr-care); opacity: 1; }
+.yr-legend em { font-style: normal; margin-left: auto; font-size: 11.5px; color: #74777a; }
+
+.yr-months { padding-top: 6px; padding-bottom: 6px; }
+.yr-month { display: grid; grid-template-columns: 108px 1fr; gap: 20px; padding: 24px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.yr-month:first-child { border-top: 0; }
+.yr-month header { display: flex; flex-direction: column; gap: 8px; }
+.yr-period { font-family: var(--cz-mono); font-size: 13px; letter-spacing: 0.02em; color: var(--cz-text); display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.yr-period span[aria-hidden] { color: #5d6062; }
+.yr-ganji { font-family: var(--cz-serif); font-size: 26px; font-weight: 800; line-height: 1.1; color: #fff; letter-spacing: 0.04em; }
+.yr-month.is-now .yr-ganji { color: var(--cz-gold-hi); }
+.yr-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.yr-tone { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); color: var(--cz-mute); white-space: nowrap; }
+.yr-tone.is-good { color: #8fd6b4; border-color: rgba(143, 214, 180, 0.4); background: rgba(143, 214, 180, 0.08); }
+.yr-tone.is-care { color: var(--cz-ember); border-color: rgba(255, 157, 92, 0.45); background: rgba(255, 157, 92, 0.08); }
+.yr-lead { font-size: 11px; color: #74777a; white-space: nowrap; }
+@media (max-width: 480px) {
+  .yr-month { grid-template-columns: 1fr; gap: 12px; }
+  .yr-month header { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
+  .yr-ganji { font-size: 22px; }
+  .yr-strip ol { gap: 2px; }
+  .yr-strip a span { font-size: 9.5px; }
+  .yr-legend em { margin-left: 0; width: 100%; }
+}
