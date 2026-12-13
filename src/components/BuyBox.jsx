@@ -84,8 +84,9 @@ const bankLine = BUSINESS.bank.account
  * @param {import("react").ReactNode} p.manual 서버가 화면 신청을 받지 않을 때 보여 줄 안내
  * @param {string} [p.plan] 상품(basic: 상담 이용권, report: 신년운세 리포트). 주문과 코드를 상품마다 따로 둔다.
  * @param {() => void} [p.onClose] 발급된 뒤 "돌아가기"를 눌렀을 때
+ * @param {boolean} [p.fresh] 하나 더 사려고 연 것인지. 그러면 이미 발급까지 끝난 앞 주문은 접고 신청 칸부터 보여 준다(입금을 기다리는 주문은 그대로 잇는다).
  */
-const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo }) => {
+const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo, fresh = false }) => {
   const plan = PASS_PLANS[planKey];
   const report = plan.kind === "report";
   // checking: 확인 중 · manual: 화면 신청을 받지 않는 서버 · form: 신청 전 · order: 주문이 있음 · retry: 주문은 있는데 상태를 못 불러옴
@@ -99,6 +100,7 @@ const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo
   const [copied, setCopied] = useState(false);
   const [lastCheck, setLastCheck] = useState(null); // 서버에서 주문 상태를 마지막으로 받아 온 때
   const alive = useRef(true);
+  const startFresh = useRef(fresh); // 처음 열 때 한 번만 본다
   const missing = useRef(0); // 서버가 "그런 주문 없음"이라고 연달아 답한 횟수
   useEffect(() => {
     alive.current = true;
@@ -179,6 +181,9 @@ const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo
       const open = await ordersOpen().catch(() => false);
       if (stop) return;
       if (!open) return setMode("manual");
+      // 하나 더 사려고 열었으면, 코드를 이미 이 기기에 넣어 준(seen) 앞 주문은 접는다
+      if (startFresh.current && loadOrder(planKey)?.seen) saveOrder(null, planKey);
+      startFresh.current = false;
       if (loadOrder(planKey)) await refresh();
       if (!stop && !loadOrder(planKey)) setMode("form");
     })();
@@ -339,9 +344,12 @@ const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo
             이 기기에서 쓰기
           </button>
         )}
-        <button type="button" className="pz-link" onClick={reset}>
-          코드를 적어 두었습니다 · 이 안내 닫기
-        </button>
+        <div className="pz-order-actions">
+          <button type="button" className="pz-apply" onClick={reset}>
+            {report ? "다른 사람 것 하나 더 신청하기" : "하나 더 신청하기"}
+          </button>
+        </div>
+        <p className="pz-fine">하나 더 신청하면 이 안내는 닫힙니다. 위 코드를 먼저 적어 두세요.</p>
       </div>
     );
 

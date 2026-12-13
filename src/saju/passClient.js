@@ -35,8 +35,29 @@ export function loadReportCode() {
   }
 }
 
+// 이 기기에서 써 온 리포트 코드들(지금 쓰는 것 포함). 리포트는 코드 하나에 사주 하나라,
+// 여러 사람 것을 사면 코드가 여럿이 된다. 사주를 바꿔 열 때 그 사주로 만든 코드를 다시 찾는 데 쓴다.
+const REPORT_LIST_KEY = "saju_report_passes_v1";
+const REPORT_LIST_MAX = 12;
+
+export function loadReportCodes() {
+  try {
+    const list = JSON.parse(localStorage.getItem(REPORT_LIST_KEY) ?? "[]");
+    const codes = (Array.isArray(list) ? list : []).map((c) => normalizePassCode(String(c))).filter(Boolean);
+    const now = loadReportCode();
+    return [...new Set(now ? [now, ...codes] : codes)];
+  } catch {
+    return [];
+  }
+}
+
+/** 지금 쓸 리포트 코드를 바꾼다. 앞에 쓰던 코드는 목록에 남는다. null 이면 지금 코드를 이 기기에서 지운다(목록에서도). */
 export function saveReportCode(code) {
   try {
+    const now = loadReportCode();
+    const rest = loadReportCodes().filter((c) => c !== (code ?? now));
+    const list = code ? [code, ...rest] : rest;
+    localStorage.setItem(REPORT_LIST_KEY, JSON.stringify(list.slice(0, REPORT_LIST_MAX)));
     if (code) localStorage.setItem(REPORT_KEY, code);
     else localStorage.removeItem(REPORT_KEY);
   } catch {

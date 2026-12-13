@@ -4,7 +4,7 @@ import { todayKst } from "../saju/report.js";
 import { sajuYearOf } from "../saju/almanac.js";
 import { yearGanji } from "../saju/chart.js";
 import { PASS_PLANS, REPORT_PASS_PLAN, normalizePassCode, formatWon } from "../data/passPlans.js";
-import { loadReportCode, saveReportCode, passHeaders, REPORT_PASS_EVENT } from "../saju/passClient.js";
+import { loadReportCode, loadReportCodes, saveReportCode, passHeaders, REPORT_PASS_EVENT } from "../saju/passClient.js";
 import { goTo } from "../pages/route.js";
 import { Cited, SourceList } from "./Reading.jsx";
 import BuyBox from "./BuyBox.jsx";
@@ -290,7 +290,41 @@ export default function YearReport({ chart }) {
       saveReportCode(null);
       if (mine === seq.current) setCode(null);
     }
-    return { status: "error", message: error?.message || "리포트를 가져오지 못했습니다.", final: FINAL_ERRORS.includes(error?.code) };
+    return { status: "error", code: error?.code, message: error?.message || "리포트를 가져오지 못했습니다.", final: FINAL_ERRORS.includes(error?.code) };
+  };
+
+  const post = (sent) =>
+    fetch("/api/report", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...passHeaders(sent) },
+      body: JSON.stringify({ chart: toReadingRequest(chart, today), year }),
+    });
+
+  /**
+   * 이 기기에 둔 다른 리포트 코드 가운데 이 사주로 리포트를 만든 코드가 있으면 그 리포트를 가져온다.
+   * (여러 사람 것을 샀을 때 사주를 바꿔 열어도 제 코드를 찾게.) 아직 리포트를 만들지 않은 코드는 건드리지 않는다.
+   */
+  const fromOtherCode = async (except) => {
+    for (const c of loadReportCodes()) {
+      if (c === except) continue;
+      try {
+        const look = await (await fetch("/api/report", { headers: passHeaders(c) })).json();
+        if (!look?.ok || !look.pass?.bound) continue;
+        const res = await post(c);
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok) return { code: c, data };
+      } catch {
+        // 다음 코드로
+      }
+    }
+    return null;
+  };
+  /** 찾았으면 그 코드를 지금 쓰는 코드로 바꾸고 리포트를 펼친다 */
+  const switchTo = (mine, hit) => {
+    if (mine !== seq.current) return;
+    saveReportCode(hit.code);
+    setCode(hit.code);
+    setState({ status: "done", ...hit.data });
   };
 
   const request = async (sent) => {
@@ -298,11 +332,7 @@ export default function YearReport({ chart }) {
     setState({ status: "loading" });
     let next;
     try {
-      const res = await fetch("/api/report", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...passHeaders(sent) },
-        body: JSON.stringify({ chart: toReadingRequest(chart, today), year }),
-      });
+      const res = await post(sent);
       const data = await res.json().catch(() => null);
       if (res.ok && data?.ok) next = { status: "done", ...data };
       else if (data) next = failed(mine, sent, data.error);
@@ -312,6 +342,11 @@ export default function YearReport({ chart }) {
       next = sent
         ? { status: "error", lost: true, message: "연결이 끊겼습니다. 리포트가 아직 만들어지는 중일 수 있습니다. 1분쯤 뒤에 \"다시 열기\"를 누르면 코드를 다시 쓰지 않고 볼 수 있습니다." }
         : { status: "error", message: "리포트 서버에 연결하지 못했습니다." };
+    }
+    // 이 코드가 다른 사주의 것이면, 이 기기에 둔 다른 코드 가운데 이 사주의 것을 찾아 본다
+    if (sent && next.code === "other_chart") {
+      const hit = await fromOtherCode(sent);
+      if (hit) return switchTo(mine, hit);
     }
     if (mine === seq.current) setState(next);
   };
@@ -333,7 +368,12 @@ export default function YearReport({ chart }) {
         // 이미 만든 코드: 같은 사주면 저장본이, 다른 사주면 안내가 온다
         if (mine === seq.current) request(sent);
         return;
-      } else next = { status: "confirm" };
+      } else {
+        // 아직 쓰지 않은 코드: 이 사주의 리포트를 만든 다른 코드가 이 기기에 있으면 새 코드를 쓰지 않고 그것을 연다
+        const hit = await fromOtherCode(sent);
+        if (hit) return switchTo(mine, hit);
+        next = { status: "confirm" };
+      }
     } catch {
       next = { status: "error", message: "리포트 서버에 연결하지 못했습니다." };
     }
@@ -422,7 +462,7 @@ export default function YearReport({ chart }) {
                       <button type="button" className="pz-apply" onClick={forget}>
                         이 기기에서 코드 지우기
                       </button>
-                      <button type="button" className="pz-apply" onClick={() => setBuying(true)}>
+                      <button type="button" className="pz-apply" onClick={() => setBuying("more")}>
                         다른 리포트 신청하기
                       </button>
                     </div>
@@ -465,6 +505,7 @@ export default function YearReport({ chart }) {
                 (buying ? (
                   <BuyBox
                     plan={REPORT_PASS_PLAN}
+                    fresh={buying === "more"}
                     onClose={() => setBuying(false)}
                     manual={
                       <p className="pz-note">
@@ -478,7 +519,7 @@ export default function YearReport({ chart }) {
                   />
                 ) : code ? (
                   !state.final && (
-                    <button type="button" className="pz-link" onClick={() => setBuying(true)}>
+                    <button type="button" className="pz-link" onClick={() => setBuying("more")}>
                       다른 사람의 리포트 신청하기
                     </button>
                   )
