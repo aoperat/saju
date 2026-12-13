@@ -463,6 +463,9 @@ describe("오픈 특가", () => {
     expect(sale).toEqual({ price: 5900, regular: 14900, until: "2027-02-04" });
     expect(saleText(sale)).toBe("오픈 특가 · 2027년 2월 4일까지 · 이후 14,900원");
     expect(planSale(PASS_PLANS.report, Date.parse("2027-02-04T15:00:00Z"))).toBeNull();
+    // 상담 이용권도 같은 날까지
+    expect(planSale(PASS_PLANS.basic, Date.parse("2027-02-04T14:59:59Z"))).toEqual({ price: 8900, regular: 18900, until: "2027-02-04" });
+    expect(planSale(PASS_PLANS.basic, Date.parse("2027-02-04T15:00:00Z"))).toBeNull();
   });
 
   it("이용권 값은 지금 특가 여부를 따른다", async () => {

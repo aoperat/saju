@@ -2,10 +2,9 @@
 // 가격이나 횟수를 바꾸려면 여기만 고친다. 이미 발급한 이용권은 발급 때의 횟수·기간을 그대로 가진다.
 // kind: consult 는 상담 질문에, report 는 신년운세 리포트에 쓰는 코드다. 서로 바꿔 쓸 수 없다.
 // 오픈 특가: until 날(한국 날짜)이 끝날 때까지 price 로 팔고, 그 뒤에는 제값(regularPrice)으로 돌아간다.
-// until 을 null 로 두면 끝나는 날 없이 특가가 이어진다. 광고하는 날이 정해지면 "2026-12-20" 처럼 적는다.
+// 두 상품 모두 2027년 입춘(2월 4일)까지. until 을 null 로 두면 끝나는 날 없이 특가가 이어진다.
 // 이미 신청한 주문은 신청 때의 금액을 그대로 가진다.
-export const PASS_SALE = { price: 8900, until: null };
-// 신년운세 리포트는 2027년 입춘(2월 4일)까지
+export const PASS_SALE = { price: 8900, until: "2027-02-04" };
 export const REPORT_SALE = { price: 5900, until: "2027-02-04" };
 
 /** 지금 특가 중이면 {price, regular, until}, 아니면 null */
