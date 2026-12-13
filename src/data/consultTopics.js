@@ -66,6 +66,19 @@ export const PARTNER_RELATIONS = [
 export const PARTNER_RELATION_KEYS = PARTNER_RELATIONS.map((r) => r.key);
 
 export const CONSULT_TOPIC_KEYS =CONSULT_TOPICS.map((t) => t.key);
+
+/**
+ * 화면에 보일 추천 질문. 11·12월에는 남은 올해보다 다가올 해가 궁금할 때라 '올해 흐름'을 '내년 흐름'으로 바꿔 보인다.
+ * (상담 서버는 올해와 내년의 해 기운을 함께 받으므로 어느 쪽을 물어도 답할 수 있다)
+ * @param {{year: number, month: number}} [today] 한국 시간 오늘
+ */
+export function topicsFor(today) {
+  if (!today || !(today.month >= 11)) return CONSULT_TOPICS;
+  const next = today.year + 1;
+  return CONSULT_TOPICS.map((t) =>
+    t.key === "flow" ? { ...t, label: "내년 흐름", starter: `${next}년은 올해와 비교해서 어떤 점이 달라진다고 보나요?` } : t
+  );
+}
 export const consultTopic = (key) => CONSULT_TOPICS.find((t) => t.key === key) || null;
 
 /** 질문 글에서 주제를 알아본다. 못 알아보면 null (앞 대화의 주제를 그대로 쓴다). */

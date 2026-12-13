@@ -1,6 +1,7 @@
 // 상담 서버 테스트 — 전부 모의(mock) 클라이언트로 돌린다. 실제 Anthropic 호출은 없다.
 import { describe, it, expect } from "vitest";
 import Anthropic from "@anthropic-ai/sdk";
+import { topicsFor, CONSULT_TOPICS as ALL_TOPICS } from "../src/data/consultTopics.js";
 import { computeChart } from "../src/saju/chart.js";
 import { toReadingRequest } from "../src/saju/readingRequest.js";
 import { CONSULT_LIMITS, CONSULT_TOPICS, detectConsultTopic } from "../src/data/consultTopics.js";
@@ -644,5 +645,20 @@ describe("상담 횟수 제한", () => {
     expect(all.filter((o) => o.status === 200)).toHaveLength(3);
     expect(all.filter((o) => o.body.error?.code === "daily_limit")).toHaveLength(2);
     expect(called).toBe(3);
+  });
+});
+
+describe("계절에 맞춘 추천 질문", () => {
+  it("11·12월에는 내년 흐름을 묻는 버튼을 보인다", () => {
+    const flow = topicsFor({ year: 2026, month: 12, day: 13 }).find((t) => t.key === "flow");
+    expect(flow.label).toBe("내년 흐름");
+    expect(flow.starter).toContain("2027년");
+    expect(topicsFor({ year: 2026, month: 11, day: 1 }).find((t) => t.key === "flow").label).toBe("내년 흐름");
+  });
+  it("그 밖의 달에는 올해 흐름 그대로이고, 원래 목록은 바꾸지 않는다", () => {
+    expect(topicsFor({ year: 2027, month: 1, day: 5 })).toBe(ALL_TOPICS);
+    expect(topicsFor({ year: 2026, month: 10, day: 31 })).toBe(ALL_TOPICS);
+    topicsFor({ year: 2026, month: 12, day: 1 });
+    expect(ALL_TOPICS.find((t) => t.key === "flow").label).toBe("올해 흐름");
   });
 });

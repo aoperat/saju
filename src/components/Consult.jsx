@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { CONSULT_TOPICS, CONSULT_LIMITS, PARTNER_RELATIONS, mentionsMatch } from "../data/consultTopics.js";
+import { CONSULT_LIMITS, PARTNER_RELATIONS, mentionsMatch, topicsFor } from "../data/consultTopics.js";
 import { toPartnerRequest, toReadingRequest } from "../saju/readingRequest.js";
 import { formToInput, todayKst } from "../saju/report.js";
 import { computeChart, bornInSummerTime, SUPPORTED_YEARS } from "../saju/chart.js";
@@ -231,7 +231,7 @@ const WaitCard = ({ cardRef }) => {
   );
 };
 
-const topicOf = (key) => CONSULT_TOPICS.find((t) => t.key === key);
+const topicOf = (key) => topicsFor(todayKst()).find((t) => t.key === key);
 
 const YEARS = Array.from({ length: SUPPORTED_YEARS.max - SUPPORTED_YEARS.min + 1 }, (_, i) => SUPPORTED_YEARS.max - i);
 const EMPTY_PARTNER = { calendarType: "양력", year: "", month: "", day: "", time: "", timeUnknown: false, isLeapMonth: false };
@@ -737,7 +737,7 @@ const Consult = ({ chart }) => {
 
         {!started && (
           <ul className="rz-ask-topics" id="rz-ask-topics">
-            {CONSULT_TOPICS.map((t) => (
+            {topicsFor(todayKst()).map((t) => (
               <li key={t.key}>
                 <button
                   type="button"
