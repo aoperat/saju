@@ -12,6 +12,7 @@ import path from "node:path";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { PASS_PLANS, DEFAULT_PASS_PLAN, PASS_CODE_ALPHABET } from "../../src/data/passPlans.js";
 import { writeJsonAtomic, pause } from "./store.js";
+import { readDepositNotice } from "./notice.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 /** 신청하고 이 시간 안에 입금해야 자동으로 맞춰진다 */
@@ -30,8 +31,16 @@ const clean = (input, max) => {
   const s = input.normalize("NFKC").replace(/\s+/g, "").toLowerCase();
   return new RegExp(`^[\\p{L}\\p{N}]{2,${max}}$`, "u").test(s) ? s : null;
 };
-/** 손님이 적은 이름을 다듬는다(빈칸 제거, 영문은 소문자). 글자·숫자 2~5자가 아니면 null. */
-export const normalizeDepositor = (input) => clean(input, DEPOSITOR_MAX);
+/** 은행 알림 글에 흔히 나오는 말. 이름에 들어 있으면 알림의 다른 자리와 헷갈릴 수 있어 받지 않는다. */
+const NOTICE_WORDS = /잔액|입금|출금|통장|토스|뱅크/;
+/**
+ * 손님이 적은 이름을 다듬는다(빈칸 제거, 영문은 소문자). 글자·숫자 2~5자가 아니면 null.
+ * 숫자만으로 된 이름도 받지 않는다(붙인 숫자까지 숫자뿐이면 알림 글의 날짜·계좌 끝자리와 겹칠 수 있다).
+ */
+export const normalizeDepositor = (input) => {
+  const s = clean(input, DEPOSITOR_MAX);
+  return s && /\p{L}/u.test(s) && !NOTICE_WORDS.test(s) ? s : null;
+};
 /** 입금 통지에 실려 온 입금자 이름을 다듬는다(붙인 숫자까지 들어 있으므로 조금 더 길다). */
 export const normalizeDepositName = (input) => clean(input, DEPOSITOR_MAX + 2);
 
@@ -328,6 +337,21 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
       }
       remember({ name: n, amount: won, reason: "none" });
       return finish({ matched: false, reason: "none" });
+    },
+
+    /**
+     * 폰이 전달한 은행 앱 입금 알림 글을 받았다. 글에서 이름과 금액을 분명하게 읽었을 때만 deposit 으로 넘긴다.
+     * 읽지 못했지만 손님 입금일 수 있는 글은 운영자가 보게 적어 두고(unread), 그 밖의 알림은 남기지 않는다(ignored).
+     * 알림에는 거래 번호가 없다. 같은 알림이 두 번 오면 발급은 한 번만 되고, 두 번째는 주문이 이미 끝나 이름을 알아보지 못하므로
+     * "이름 없이 들어온 입금"으로 글과 함께 적힌다(같은 손님이 두 번 보낸 돈일 수도 있어 운영자가 본다).
+     * @returns {{matched: true, id: string} | {matched: false, reason: "none"|"busy"|"unread"|"ignored"}}
+     */
+    notice(text) {
+      const seen = readDepositNotice(text, open().map((o) => o.depositor));
+      if (seen.kind === "deposit") return this.deposit({ name: seen.name, amount: seen.amount });
+      if (seen.kind === "ignore") return { matched: false, reason: "ignored" };
+      remember({ text: seen.text, ...(seen.amount ? { amount: seen.amount } : {}), reason: seen.kind === "unclear" ? "notice_unclear" : "notice_no_label" });
+      return { matched: false, reason: "unread" };
     },
 
     /** 운영자용: 전체 주문(최근 순), 주문과 맞추지 못한 입금 */

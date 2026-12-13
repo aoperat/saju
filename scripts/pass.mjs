@@ -168,7 +168,12 @@ try {
       for (const o of late) console.log(`  ${line(o)}`);
       const miss = orders.unmatched().slice(0, 20);
       if (miss.length) console.log(`\n주문과 맞추지 못한 입금 ${miss.length}건 (이름이나 금액이 주문과 다릅니다)`);
-      for (const m of miss) console.log(`  ${minute(m.at)}  ${String(typeof m.amount === "number" ? formatWon(m.amount) : m.amount).padStart(7)}  ${m.name}${m.reason === "bad_input" ? "  (통지를 읽지 못함)" : m.reason === "busy" ? `  (주문 ${m.orderId} 을 다른 쪽에서 다루던 중이었음. 통지가 다시 와서 발급됐을 수 있으니 그 주문부터 확인)` : m.reason === "already_paid" ? `  (주문 ${m.orderId} 은 이미 발급됨. 그 주문의 입금인지, 한 번 더 보낸 돈인지 확인)` : ""}`);
+      // 알림 글은 밖에서 온 글이다. 화면을 흐트러뜨리는 글자는 빼고 보여 준다.
+      const shown = (t) => String(t).replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, " ");
+      for (const m of miss)
+        if (m.text)
+          console.log(`  ${minute(m.at)}  알림 "${shown(m.text)}"  (${m.reason === "notice_no_label" ? "기다리는 주문의 이름 없이 상품 값이 들어옴. 통장을 보고, 이미 발급한 주문의 알림이 한 번 더 온 것인지 숫자를 빼고 보낸 손님인지 확인" : "주문의 이름이 보이지만 자동으로 읽지 못함. 통장을 확인하고 맞으면 paid 로 발급"})`);
+        else console.log(`  ${minute(m.at)}  ${String(typeof m.amount === "number" ? formatWon(m.amount) : m.amount).padStart(7)}  ${m.name}${m.reason === "bad_input" ? "  (통지를 읽지 못함)" : m.reason === "busy" ? `  (주문 ${m.orderId} 을 다른 쪽에서 다루던 중이었음. 통지가 다시 와서 발급됐을 수 있으니 그 주문부터 확인)` : m.reason === "already_paid" ? `  (주문 ${m.orderId} 은 이미 발급됨. 그 주문의 입금인지, 한 번 더 보낸 돈인지 확인)` : ""}`);
     } else if (cmd === "paid") {
       if (!codeArg) throw new Error("주문번호나 입금자 이름을 적어 주세요.");
       const amount = int(args.amount, "amount");

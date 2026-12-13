@@ -4,8 +4,10 @@
 //   POST /api/pass/order/status        {id, key} 주문 상태(발급됐으면 코드). key 가 주소에 남지 않게 본문으로 받는다.
 //   POST /api/pass/order/cancel        {id, key} 입금 전 주문 취소
 //   POST /api/pass/deposit             {name, amount, txId?} 입금 통지(헤더 X-Saju-Deposit-Key 가 PASS_DEPOSIT_SECRET 과 같아야 한다)
+//   POST /api/pass/deposit/notice      {text} 또는 {title, subtitle, body} 폰이 전달한 은행 앱 입금 알림 글(같은 헤더)
 import { timingSafeEqual } from "node:crypto";
 import { DEPOSITOR_MAX } from "./orders.js";
+import { NOTICE_MAX_CHARS } from "./notice.js";
 
 export const ORDER_MAX_BODY_BYTES = 2048;
 /** 입금 통지 키는 이 길이보다 짧으면 받지 않는다(짧은 키는 찍어 맞힐 수 있다) */
@@ -16,7 +18,7 @@ const err = (status, code, message) => ({ status, body: { ok: false, error: { co
 const NOT_FOUND = () => err(404, "not_found", "없는 주소입니다.");
 const NO_ORDER = () => err(404, "no_order", "신청 내역을 찾지 못했습니다.");
 const CREATE_ERROR = {
-  bad_name: [400, `이름은 빈칸 없이 글자와 숫자 2~${DEPOSITOR_MAX}자로 적어 주세요.`],
+  bad_name: [400, `이름은 빈칸 없이 글자와 숫자 2~${DEPOSITOR_MAX}자로 적어 주세요. 숫자만으로는 받지 않습니다.`],
   bad_plan: [400, "없는 상품입니다."],
   busy: [503, "지금은 신청을 받을 수 없습니다. 잠시 뒤에 다시 해 주세요."],
   name_busy: [409, "같은 이름으로 들어온 신청이 많습니다. 이름을 조금 바꿔 적어 주세요."],
@@ -116,18 +118,30 @@ export function createOrderApi({ orders, limiter, tries, secret = "", maxWaiting
         return order ? ok({ order }) : NO_ORDER();
       }
 
-      if (pathname === "/api/pass/deposit" && method === "POST") {
+      const viaNotice = pathname === "/api/pass/deposit/notice";
+      if ((pathname === "/api/pass/deposit" || viaNotice) && method === "POST") {
         if (!depositOpen) return NOT_FOUND();
         if (tries.remaining(key) <= 0) return err(429, "locked", "잠시 뒤에 다시 해 주세요.");
         if (typeof depositKey !== "string" || !sameSecret(depositKey, secret)) {
           tries.take(key);
           return { ...err(401, "unauthorized", "통지 키가 맞지 않습니다."), event: "deposit bad_key" };
         }
-        const out = orders.deposit({ name: body?.name, amount: body?.amount, txId: body?.txId });
+        let out;
+        if (viaNotice) {
+          // 단축어가 알림을 통째로 보내든 제목·부제·내용으로 나눠 보내든 받는다
+          if (!body) return { ...err(400, "invalid_request", "요청 형식이 올바르지 않습니다(JSON 으로 보내 주세요)."), event: "notice bad_body" };
+          // 같은 글을 두 칸에 넣어 보내도 한 번만 본다(금액이 둘로 세어지지 않게)
+          const parts = [...new Set([body.title, body.subtitle, body.body, body.message, body.text].filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim()))];
+          if (!parts.length) return { ...err(400, "invalid_request", "알림 글이 없습니다."), event: "notice empty" };
+          out = orders.notice(parts.join("\n").slice(0, NOTICE_MAX_CHARS));
+        } else {
+          out = orders.deposit({ name: body?.name, amount: body?.amount, txId: body?.txId });
+        }
+        const via = viaNotice ? "notice" : "deposit";
         // 다른 쪽이 그 주문을 다루는 중이면 끝내지 못했다. 통지를 보낸 쪽이 다시 보내도록 실패로 답한다.
-        if (out.reason === "busy") return { ...err(503, "busy", "잠시 뒤에 다시 보내 주세요."), event: "deposit busy" };
+        if (out.reason === "busy") return { ...err(503, "busy", "잠시 뒤에 다시 보내 주세요."), event: `${via} busy` };
         // 응답에는 맞았는지만 싣는다(코드는 주문한 기기에만 보여 준다)
-        return { ...ok({ matched: out.matched, ...(out.matched ? {} : { reason: out.reason }) }), event: `deposit ${out.matched ? "matched" : out.reason}` };
+        return { ...ok({ matched: out.matched, ...(out.matched ? {} : { reason: out.reason }) }), event: `${via} ${out.matched ? "matched" : out.reason}` };
       }
 
       return pathname.startsWith("/api/pass/") && ["GET", "POST"].includes(method) ? NOT_FOUND() : err(405, "method", "지원하지 않는 방식입니다.");

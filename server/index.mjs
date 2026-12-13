@@ -63,7 +63,7 @@ const consultLimiter = createRateLimiter(consultLimits(env));
 const passStore = env.PASS_STORE_DIR ? createPassStore(env.PASS_STORE_DIR) : null;
 const passes = createPassDesk({ store: passStore, tries: createRateLimiter(passTryLimits(env)) });
 // 이용권 주문: 손님이 신청하고, 입금이 확인되면 발급해 신청한 화면에 코드를 보여 준다.
-// 입금 통지 주소(/api/pass/deposit)는 PASS_DEPOSIT_SECRET 을 정했을 때만 연다.
+// 입금 통지 주소(/api/pass/deposit, /api/pass/deposit/notice)는 PASS_DEPOSIT_SECRET 을 정했을 때만 연다.
 const orderApi = createOrderApi({
   orders: passStore ? createOrderStore(env.PASS_STORE_DIR, { passes: passStore }) : null,
   limiter: createRateLimiter(orderLimits(env)),
