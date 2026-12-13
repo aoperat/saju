@@ -50,10 +50,37 @@ async function api(path, body) {
 let last = null;
 let timer = null;
 
+// 메뉴(탭). 고른 탭은 주소의 # 에 남겨 새로 고침해도 그대로 둔다.
+const TABS = ["pay", "passes", "track", "issue"];
+function showTab(name, { focus = false } = {}) {
+  const tab = TABS.includes(name) ? name : "pay";
+  for (const t of TABS) {
+    const on = t === tab;
+    const btn = $(`tab-${t}`);
+    btn.setAttribute("aria-selected", String(on));
+    btn.tabIndex = on ? 0 : -1;
+    $(`panel-${t}`).hidden = !on;
+  }
+  if (focus) $(`tab-${tab}`).focus();
+  if (location.hash.slice(1) !== tab) history.replaceState(null, "", tab === "pay" ? location.pathname : `#${tab}`);
+}
+for (const t of TABS) $(`tab-${t}`).addEventListener("click", () => showTab(t));
+// 왼쪽·오른쪽 화살표로 탭 옮기기
+$("tabs").addEventListener("keydown", (ev) => {
+  const step = { ArrowRight: 1, ArrowLeft: -1 }[ev.key];
+  if (!step) return;
+  const now = TABS.findIndex((t) => $(`tab-${t}`).getAttribute("aria-selected") === "true");
+  showTab(TABS[(now + step + TABS.length) % TABS.length], { focus: true });
+  ev.preventDefault();
+});
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+showTab(location.hash.slice(1));
+
 function showLogin(message = "") {
   clearInterval(timer);
   timer = null;
   $("board").hidden = true;
+  $("tabs").hidden = true;
   $("logout").hidden = true;
   $("refresh").hidden = true;
   $("login").hidden = false;
@@ -64,6 +91,7 @@ function showLogin(message = "") {
 function showBoard() {
   $("login").hidden = true;
   $("board").hidden = false;
+  $("tabs").hidden = false;
   $("logout").hidden = false;
   $("refresh").hidden = false;
 }
@@ -192,9 +220,10 @@ function renderPasses() {
 }
 
 const TRACK_COLS = [["visit", "방문"], ["chart", "명식"], ["reading", "풀이"], ["consult", "상담"], ["buy", "안내"], ["order", "신청"], ["paid", "입금"]];
-/** 유입 표. 유입 기록을 붙이지 않은 서버면(track 이 null) 구역을 숨긴다. */
+/** 유입 표. 유입 기록을 붙이지 않은 서버면(track 이 null) 표 대신 안내를 보인다. */
 function renderTrack(track) {
   $("track-section").hidden = !track;
+  $("track-off").hidden = !!track;
   if (!track) return;
   $("track-days").textContent = `최근 ${track.days}일`;
   const head = h("tr", {}, h("th", {}, "source / medium / campaign / content"), TRACK_COLS.map(([, title]) => h("th", {}, title)), h("th", {}, "매출"));
@@ -215,6 +244,8 @@ function render(s, lists = true) {
   $("stats").replaceChildren(...tiles);
   const todo = s.waiting.length + s.unmatched.length;
   document.title = `${todo ? `(${todo}) ` : ""}이용권 관리`;
+  // 다른 탭을 보고 있어도 처리할 입금이 있으면 보이게
+  $("tab-pay-count").textContent = todo ? String(todo) : "";
   $("updated").textContent = `${when(s.now)} 기준${lists ? "" : " · 입력 중이라 목록은 멈춤"}`;
   if (!lists) return;
   last = s;

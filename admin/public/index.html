@@ -14,6 +14,12 @@
       <span class="updated" id="updated"></span>
       <button type="button" class="ghost" id="refresh" hidden>새로 고침</button>
       <button type="button" class="ghost" id="logout" hidden>나가기</button>
+      <nav class="tabs" id="tabs" role="tablist" aria-label="메뉴" hidden>
+        <button type="button" role="tab" id="tab-pay" data-tab="pay" aria-controls="panel-pay">입금 처리 <span class="tab-count" id="tab-pay-count"></span></button>
+        <button type="button" role="tab" id="tab-passes" data-tab="passes" aria-controls="panel-passes">이용권</button>
+        <button type="button" role="tab" id="tab-track" data-tab="track" aria-controls="panel-track">유입</button>
+        <button type="button" role="tab" id="tab-issue" data-tab="issue" aria-controls="panel-issue">직접 발급</button>
+      </nav>
     </header>
 
     <main>
@@ -28,6 +34,7 @@
 
       <div id="board" hidden>
         <p class="error banner" id="board-error" role="alert"></p>
+        <div class="panel" id="panel-pay" role="tabpanel" aria-labelledby="tab-pay">
         <section class="stats" id="stats" aria-label="요약"></section>
 
         <section>
@@ -52,12 +59,27 @@
           <h2>최근 발급</h2>
           <div class="list" id="paid"></div>
         </section>
+        </div>
 
+        <div class="panel" id="panel-passes" role="tabpanel" aria-labelledby="tab-passes" hidden>
+        <section>
+          <h2>이용권 <span class="count" id="pass-count"></span></h2>
+          <input type="search" id="pass-search" class="search" placeholder="코드·메모·주문번호로 찾기" aria-label="이용권 찾기" />
+          <div class="list" id="passes"></div>
+        </section>
+        </div>
+
+        <div class="panel" id="panel-track" role="tabpanel" aria-labelledby="tab-track" hidden>
+
+        <p class="empty" id="track-off" hidden>이 관리 페이지에는 유입 기록 폴더(TRACK_STORE_DIR)가 연결되어 있지 않습니다.</p>
         <section id="track-section" hidden>
           <h2>유입 <span class="count" id="track-days"></span></h2>
           <p class="hint">광고 주소에 붙인 표시값(utm_source / medium / campaign / content)별 횟수입니다. 방문~안내는 탭 하나에서 한 번씩만 세고, 신청·입금·매출은 주문 기록입니다.</p>
           <div class="track-wrap"><table class="track" id="track"></table></div>
         </section>
+        </div>
+
+        <div class="panel" id="panel-issue" role="tabpanel" aria-labelledby="tab-issue" hidden>
 
         <section>
           <h2>직접 발급</h2>
@@ -71,12 +93,7 @@
           </form>
           <div id="issued"></div>
         </section>
-
-        <section>
-          <h2>이용권 <span class="count" id="pass-count"></span></h2>
-          <input type="search" id="pass-search" class="search" placeholder="코드·메모·주문번호로 찾기" aria-label="이용권 찾기" />
-          <div class="list" id="passes"></div>
-        </section>
+        </div>
       </div>
     </main>
   </body>
