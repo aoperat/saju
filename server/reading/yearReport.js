@@ -235,8 +235,9 @@ const BAD_OUTPUT = "리포트 형식이 올바르지 않아 표시하지 않았�
 
 /**
  * @param {object} deps core.js 의 createReadingService 와 같다
- * @returns {(rawBody:unknown)=>Promise<{status:number, body:object, usage?:object}>}
+ * @returns {(rawBody:unknown, opts?:{allowYear?:number})=>Promise<{status:number, body:object, usage?:object}>}
  *   usage 는 모델을 실제로 불렀을 때의 토큰 수(원가 확인용. 내용은 담지 않는다)
+ *   allowYear: 지금 살 수 있는 해가 아니어도 받는 해(이미 산 리포트의 저장본을 잃어 다시 만들 때 창구가 넘긴다)
  */
 export function createYearReportService({
   createClient = (apiKey) => new Anthropic({ apiKey, timeout: REQUEST_TIMEOUT_MS, maxRetries: 0 }),
@@ -245,10 +246,10 @@ export function createYearReportService({
   getStore = (env) => (env.READING_STORE_DIR ? createFileStore(env.READING_STORE_DIR) : null),
   now = () => new Date(),
 } = {}) {
-  return async function handle(rawBody) {
+  return async function handle(rawBody, { allowYear } = {}) {
     const parsedReq = YearReportRequestSchema.safeParse(rawBody);
     const at = now();
-    if (!parsedReq.success || !reportYears(at).includes(parsedReq.data.year))
+    if (!parsedReq.success || !(reportYears(at).includes(parsedReq.data.year) || parsedReq.data.year === allowYear))
       return err(400, "invalid_request", "요청 형식이 올바르지 않습니다.");
     const req = parsedReq.data;
 
@@ -322,7 +323,7 @@ export function reportChartKey(chart) {
   const gz = (p) => (p ? `${p.stem}${p.branch}` : null);
   const { year, month, day, hour } = chart.pillars;
   return createHash("sha256")
-    .update(JSON.stringify(["report-chart", chart.gender, gz(year), gz(month), gz(day), gz(hour), [...chart.uncertaintyCodes].sort()]))
+    .update(JSON.stringify(["report-chart", chart.gender, gz(year), gz(month), gz(day), gz(hour), [...new Set(chart.uncertaintyCodes)].sort()]))
     .digest("hex")
     .slice(0, 32);
 }
@@ -337,38 +338,88 @@ const PASS_ERROR = {
   used_up: [402, "이 코드로는 리포트를 더 만들 수 없습니다."],
   other_chart: [409, "이 코드로는 이미 다른 사주의 리포트를 만들었습니다. 코드 하나로 한 사람의 리포트만 볼 수 있습니다."],
   busy: [409, "이 코드로 리포트를 만드는 중입니다. 잠시 뒤에 다시 열어 주세요."],
+  bind_failed: [500, "리포트를 만들었지만 코드에 적어 두지 못했습니다. 잠시 뒤에 다시 해 주세요. 코드는 쓰지 않았습니다."],
+  too_many_failures: [429, "이 코드로 오늘 리포트를 여러 번 만들지 못했습니다. 내일 다시 해 주시고, 계속되면 문의해 주세요. 코드는 쓰지 않았습니다."],
 };
 const passError = (code) => err(PASS_ERROR[code][0], code, PASS_ERROR[code][1]);
+
+/** 한 코드로 리포트 만들기에 실패해도 되는 횟수(하루, 이 서버의 메모리에서 센다) */
+export const REPORT_FAIL_LIMIT = 5;
+
+/**
+ * 코드 없이 무료로 만드는 미리보기를 여는지. 이용권을 받는 서버(PASS_STORE_DIR 을 정한 서버)에서는
+ * REPORT_PREVIEW=1 이어도 열지 않는다(운영 서버가 같은 .env.local 을 읽어 유료 리포트가 공짜로 열리는 일을 막는다).
+ */
+export const reportPreviewOpen = (previewFlag, passesEnabled) => !!previewFlag && !passesEnabled;
 
 /**
  * 리포트 창구: 리포트 코드(헤더 X-Saju-Pass)를 확인하고 리포트를 만들거나 저장본을 돌려준다.
  * - 코드 하나는 리포트 하나다. 처음 만든 리포트의 명식과 해에 묶이고, 그 뒤로는 같은 명식이면 저장본을 돌려준다.
  * - 리포트를 정상으로 만들었을 때만 코드를 쓴 것으로 센다. 오류·거절·형식 오류는 세지 않는다.
- * - 한 코드로 동시에 두 번 만들지 않는다(이 서버 안에서 만드는 중인 코드를 기억한다).
- * - preview(REPORT_PREVIEW=1): 코드 없이 온 요청은 무료로 만든다(개발용). 코드를 보내면 위 규칙대로 다룬다.
+ *   다만 한 코드로 하루에 REPORT_FAIL_LIMIT 번 넘게 실패하면 그날은 더 만들지 않는다(비용만 드는 되풀이를 막는다).
+ * - 만든 리포트는 코드를 이 명식에 묶은 뒤에만 내보낸다. 묶지 못했거나(다른 명식에 이미 묶임·중지 등) 묶다 실패하면
+ *   만든 리포트를 버리고 오류로 답한다. 그래서 묶는 일이 한 번 성공하는 것만이 리포트를 받는 길이다.
+ * - 한 코드로 동시에 두 번 만들지 않는다. 만드는 동안 코드마다 잠금 파일을 잡으므로, 같은 이용권 폴더를 쓰는
+ *   다른 프로세스(운영 서버와 개발 서버)도 막힌다. 잠금이 멈춘 채 남아도 위 규칙 때문에 한 코드로 두 사람의 리포트가 나가지 않는다.
+ * - preview: 코드 없이 무료로 만드는 미리보기(개발용). 이용권을 받는 서버에서는 켜지지 않는다(reportPreviewOpen).
  * @param {object} deps
- * @param {(body: unknown) => Promise<{status: number, body: object, usage?: object}>} deps.service createYearReportService 의 결과
+ * @param {(body: unknown, opts?: {allowYear?: number}) => Promise<{status: number, body: object, usage?: object}>} deps.service createYearReportService 의 결과
  * @param {ReturnType<import("../pass/desk.js").createPassDesk>|null} deps.passes 이용권 창구(틀린 코드 횟수 제한을 상담과 같이 쓴다)
- * @param {boolean} [deps.preview]
+ * @param {boolean} [deps.preview] REPORT_PREVIEW=1 인지
  */
-export function createReportGate({ service, passes, preview = false, now = () => new Date(), logError = (kind) => console.error(`[report] ${kind}`) }) {
-  const making = new Set();
+export function createReportGate({
+  service,
+  passes,
+  preview = false,
+  now = () => new Date(),
+  logError = (kind) => console.error(`[report] ${kind}`),
+  failLimit = REPORT_FAIL_LIMIT,
+}) {
   const sold = !!passes?.enabled;
+  const free = reportPreviewOpen(preview, sold);
+  // 코드마다 오늘(한국 날짜) 실패한 횟수
+  const fails = new Map();
+  const today = () => new Date(now().getTime() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+  const failsOf = (code) => {
+    const f = fails.get(code);
+    return f && f.day === today() ? f.count : 0;
+  };
+  const addFail = (code) => {
+    const day = today();
+    if (fails.size >= 1000) for (const [k, f] of fails) if (f.day !== day) fails.delete(k);
+    fails.set(code, { day, count: failsOf(code) + 1 });
+  };
+  const hasCode = (passCode) => typeof passCode === "string" && passCode !== "";
+
   return {
     /** 이 서버가 리포트 요청을 받는지 */
-    enabled: preview || sold,
+    enabled: free || sold,
+    /** 코드 없이 무료로 만드는지(미리보기) */
+    free,
+
+    /**
+     * 코드 확인(GET): 쓸 수 있는 리포트 코드인지와 이미 리포트를 만들어 묶였는지(bound)만 알려 준다.
+     * 화면은 묶이지 않은 코드로 처음 만들 때만 어느 사주로 만드는지 확인을 받는다. 명식 지문은 내보내지 않는다.
+     */
+    look(key, passCode) {
+      if (!sold) return err(404, "not_found", "없는 주소입니다.");
+      if (!hasCode(passCode)) return passError("pass_required");
+      const p = passes.check(key, passCode, "report");
+      if (["unknown", "locked", "wrong_kind"].includes(p.state)) return passError(p.state);
+      return { status: 200, body: { ok: true, pass: { state: p.state, bound: !!passes.get(p.code)?.reportFor } } };
+    },
+
     /**
      * @param {string} key 접속 주소
      * @param {unknown} body
      * @param {string|undefined} passCode
      */
     async handle(key, body, passCode) {
-      const hasCode = typeof passCode === "string" && passCode !== "";
-      if (preview && (!hasCode || !sold)) return service(body);
+      if (free) return service(body);
       if (!sold) return err(404, "not_found", "없는 주소입니다.");
       const parsed = YearReportRequestSchema.safeParse(body);
       if (!parsed.success) return err(400, "invalid_request", "요청 형식이 올바르지 않습니다.");
-      if (!hasCode) return passError("pass_required");
+      if (!hasCode(passCode)) return passError("pass_required");
 
       const p = passes.check(key, passCode, "report");
       if (["unknown", "locked", "wrong_kind", "expired", "revoked"].includes(p.state)) return passError(p.state);
@@ -376,34 +427,53 @@ export function createReportGate({ service, passes, preview = false, now = () =>
       const chartKey = reportChartKey(req.chart);
       const pass = passes.get(p.code);
       let wanted = req;
-      if (pass?.reportFor) {
+      const rebuild = !!pass?.reportFor;
+      if (rebuild) {
         if (pass.reportFor !== chartKey) return passError("other_chart");
         // 같은 명식이면 묶인 해의 리포트를 돌려준다(해를 바꿔 다시 열어도 산 리포트를 보여 준다)
         const saved = passes.savedReport(p.code);
         if (saved?.report) return { status: 200, body: { ok: true, cached: true, ...saved } };
-        // 저장본을 잃었으면 같은 명식·같은 해로 다시 만든다(이미 쓴 코드라 다시 세지 않는다)
+        // 저장본을 잃었으면(저장하다 실패한 경우 포함) 같은 명식·같은 해로 다시 만든다. 이미 쓴 코드라 다시 세지 않는다.
         logError("saved_missing");
         wanted = { ...req, year: pass.reportYear };
       } else if (p.state !== "ok") return passError("used_up");
+      if (failsOf(p.code) >= failLimit) return passError("too_many_failures");
 
-      // 여기까지 기다리는 일 없이 왔으므로, 확인과 표시 사이에 다른 요청이 끼어들지 않는다
-      if (making.has(p.code)) return passError("busy");
-      making.add(p.code);
-      let out;
+      const release = passes.lockReport(p.code);
+      if (!release) return passError("busy");
       try {
-        out = await service(wanted);
+        // 잠금을 잡는 사이 다른 프로세스가 막 묶었으면 만들지 않는다(다시 열면 저장본이 나온다)
+        if (!rebuild && passes.get(p.code)?.reportFor) return passError("busy");
+        // 묶인 해는 지금 살 수 있는 해가 아니어도 다시 만든다(입춘이 지나 해가 바뀐 뒤 저장본을 잃은 경우)
+        const out = await service(wanted, rebuild ? { allowYear: pass.reportYear } : {});
+        if (out.status !== 200) {
+          // 요청이 틀렸거나 서버 설정 문제(API 키 없음)는 손님의 실패로 세지 않는다
+          if (out.status !== 400 && out.status !== 503) addFail(p.code);
+          return out;
+        }
+        const { model, year, flow, report } = out.body;
+        let bound;
+        try {
+          bound = passes.bindReport(p.code, { chartKey, year });
+        } catch {
+          logError("bind_failed");
+          return passError("bind_failed");
+        }
+        if (bound !== "bound" && bound !== "same") {
+          // 만드는 사이에 다른 명식에 묶였거나 중지·기간 만료된 코드: 만든 리포트는 내보내지 않는다
+          logError(`bind_${bound}`);
+          return passError(Object.hasOwn(PASS_ERROR, bound) ? bound : "used_up");
+        }
+        try {
+          passes.saveReport(p.code, { savedAt: now().toISOString(), model, year, flow, report });
+        } catch {
+          // 코드는 이미 이 명식에 묶였다. 같은 명식으로 다시 열면 저장본을 잃은 경우처럼 다시 만든다.
+          logError("save_failed");
+        }
+        return out;
       } finally {
-        making.delete(p.code);
+        release();
       }
-      if (out.status !== 200) return out;
-      const { model, year, flow, report } = out.body;
-      try {
-        if (!passes.keepReport(p.code, { chartKey, year, saved: { savedAt: now().toISOString(), model, year, flow, report } }))
-          logError("keep_refused"); // 만드는 사이에 중지된 코드 등. 만든 리포트는 그대로 보여 준다.
-      } catch {
-        logError("keep_failed");
-      }
-      return out;
     },
   };
 }

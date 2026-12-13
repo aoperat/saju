@@ -72,12 +72,17 @@ function readingApiDev(mode) {
         try {
           const { reportGate } = await setupConsult();
           if (!reportGate.enabled) return fail(res, 404, "not_found", "없는 주소입니다.");
-          if (req.method !== "POST") return fail(res, 405, "method", "POST 만 지원합니다.");
+          const passCode = typeof req.headers["x-saju-pass"] === "string" ? req.headers["x-saju-pass"] : undefined;
+          const key = req.socket.remoteAddress || "unknown";
+          if (req.method === "GET") {
+            const out = reportGate.look(key, passCode);
+            return send(res, out.status, out.body);
+          }
+          if (req.method !== "POST") return fail(res, 405, "method", "GET, POST 만 지원합니다.");
           const { REPORT_MAX_BODY_BYTES } = await server.ssrLoadModule("/server/reading/yearReport.js");
           const body = await readBody(req, REPORT_MAX_BODY_BYTES);
           if (!body) return bad(res);
-          const passCode = typeof req.headers["x-saju-pass"] === "string" ? req.headers["x-saju-pass"] : undefined;
-          const out = await reportGate.handle(req.socket.remoteAddress || "unknown", body, passCode);
+          const out = await reportGate.handle(key, body, passCode);
           send(res, out.status, out.body);
         } catch {
           fail(res, 500, "server", "리포트 서버 오류입니다.");
@@ -146,17 +151,27 @@ function readingApiDev(mode) {
   };
 }
 
+/**
+ * 화면에 "코드 없이 펼치는 미리보기"를 넣을지. 개발 서버에서만, 그 개발 서버가 실제로 무료 미리보기를 열 때만 켠다
+ * (REPORT_PREVIEW=1 이고 이용권 폴더가 없을 때. server/reading/yearReport.js 의 reportPreviewOpen 과 같은 규칙).
+ * 빌드한 화면(운영)에는 .env.local 에 무엇이 있든 넣지 않는다.
+ */
+export function previewInBundle({ command, mode, env }) {
+  if (command === "build" || mode === "production") return false;
+  return env.REPORT_PREVIEW === "1" && !env.PASS_STORE_DIR;
+}
+
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ command, mode }) => ({
   plugins: [react(), readingApiDev(mode)],
   define: {
     // 풀이 서버가 받은 풀이를 저장하도록 설정돼 있는지(화면 안내 문구와 자동 불러오기에 쓴다). 폴더 경로는 넣지 않는다.
     __READING_STORE__: JSON.stringify(
       !!(loadEnv(mode, process.cwd(), "READING_").READING_STORE_DIR || process.env.READING_STORE_DIR)
     ),
-    // 신년운세 리포트를 코드 없이 펼치는 미리보기인지(개발용. REPORT_PREVIEW=1 일 때만). 판매를 열면 구역은 늘 보인다.
+    // 신년운세 리포트를 코드 없이 펼치는 미리보기인지(개발 서버에서만). 판매를 열면 구역은 늘 보인다.
     __REPORT_PREVIEW__: JSON.stringify(
-      (loadEnv(mode, process.cwd(), "REPORT_").REPORT_PREVIEW || process.env.REPORT_PREVIEW) === "1"
+      previewInBundle({ command, mode, env: { ...loadEnv(mode, process.cwd(), ["REPORT_", "PASS_"]), ...process.env } })
     ),
   },
   base: "/",

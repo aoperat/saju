@@ -19,6 +19,8 @@ import {
 } from "../../src/data/passPlans.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** 리포트를 만드는 동안의 잠금이 이보다 오래되면 멈춘 채 남은 것으로 본다(리포트 만들기는 2분 안에 끝나거나 실패한다) */
+export const REPORT_LOCK_STALE_MS = 5 * 60 * 1000;
 const KST_MS = 9 * 60 * 60 * 1000;
 
 /** 그 시각이 든 한국 날짜의 마지막 순간. 기한을 "12월 20일까지"로 보여 주므로 그날 밤까지 쓸 수 있게 맞춘다. */
@@ -177,31 +179,61 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
     },
 
     /**
-     * 리포트 이용권: 만든 리포트를 저장하고 이 명식(chartKey)과 해에 묶는다. 처음 묶을 때 한 번 쓴 것으로 센다.
-     * 이미 같은 명식에 묶여 있으면 저장본만 다시 쓴다(저장본을 잃었을 때). 묶을 수 없으면 false.
-     * 리포트를 먼저 쓰고 이용권을 고친다. 그 사이에 멈추면 이용권은 쓰이지 않은 채로 남는다.
+     * 리포트 이용권을 이 명식(chartKey)과 해에 묶는다. 처음 묶을 때 한 번 쓴 것으로 센다.
+     * 리포트 파일보다 먼저 묶는다. 파일을 쓰다 실패해도 코드는 이 명식에만 쓰이고, 저장본을 잃은 경우처럼 다시 만든다.
+     * @returns {"bound"|"same"|"other_chart"|"revoked"|"expired"|"used_up"|"unknown"}
+     *   bound: 이번에 묶었다 · same: 이미 같은 명식에 묶여 있다 · 그 밖: 묶지 못한 까닭
      */
-    keepReport(input, { chartKey, year, saved }) {
+    bindReport(input, { chartKey, year }) {
       const pass = this.get(input);
-      if (!pass || planKind(pass.plan) !== "report" || pass.revokedAt) return false;
-      if (pass.reportFor) {
-        if (pass.reportFor !== chartKey) return false;
-        writeJsonAtomic(reportOf(pass.code), saved);
-        return true;
-      }
-      if (stateOf(pass) !== "ok") return false;
-      writeJsonAtomic(reportOf(pass.code), saved);
+      if (!pass || planKind(pass.plan) !== "report") return "unknown";
+      if (pass.revokedAt) return "revoked";
+      if (pass.reportFor) return pass.reportFor === chartKey ? "same" : "other_chart";
+      const state = stateOf(pass);
+      if (state !== "ok") return state;
       markUsed(pass);
       pass.reportFor = chartKey;
       pass.reportYear = year;
       write(pass);
-      return true;
+      return "bound";
+    },
+
+    /** 묶은 리포트 이용권의 리포트를 저장한다 */
+    saveReport(input, saved) {
+      const code = normalizePassCode(input);
+      if (!code) throw new Error("쓸 수 없는 코드입니다.");
+      writeJsonAtomic(reportOf(code), saved);
     },
 
     /** 리포트 이용권으로 만들어 둔 리포트. 없으면 null. */
     savedReport(input) {
       const code = normalizePassCode(input);
       return code ? readFile(reportOf(code)) : null;
+    },
+
+    /**
+     * 그 코드로 리포트를 만드는 동안 잡는 잠금(잠금 파일). 같은 폴더를 쓰는 다른 프로세스(운영 서버와 개발 서버)도 막는다.
+     * 잡았으면 풀어 주는 함수를, 다른 쪽이 만드는 중이면 null 을 돌려준다(기다리지 않는다).
+     * 리포트를 만드는 시간(최대 2분)보다 오래된 잠금은 멈춘 채 남은 것으로 보고 치운다.
+     */
+    lockReport(input) {
+      const code = normalizePassCode(input);
+      if (!code) return null;
+      const lock = path.join(root, "reports", `${code}.lock`);
+      fs.mkdirSync(path.dirname(lock), { recursive: true });
+      for (let tried = 0; tried < 2; tried++) {
+        try {
+          fs.closeSync(fs.openSync(lock, "wx"));
+          return () => fs.rmSync(lock, { force: true });
+        } catch (e) {
+          if (e.code !== "EEXIST") throw e;
+          // 잠금 파일의 나이는 파일 시각과 같은 시계(실제 시각)로 잰다
+          const age = Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+          if (age <= REPORT_LOCK_STALE_MS) return null;
+          fs.rmSync(lock, { force: true });
+        }
+      }
+      return null;
     },
 
     /**

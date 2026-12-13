@@ -116,6 +116,23 @@ const Month = ({ month, item, sources, isNow }) => (
   </article>
 );
 
+// 다시 해도 소용없는 오류(코드를 지우거나 새로 사야 한다)
+const FINAL_ERRORS = ["other_chart", "expired", "revoked", "used_up"];
+// 코드 확인(GET)에서 쓸 수 없다고 나온 코드
+const LOOK_TEXT = {
+  expired: "이 코드는 쓸 수 있는 기간이 지났습니다.",
+  revoked: "이 코드는 사용이 중지되었습니다.",
+  used_up: "이 코드로는 리포트를 더 만들 수 없습니다.",
+};
+
+/** 확인 문구에 쓰는 태어난 때: "양력 1990년 5월 15일(음력 4월 21일) · 12시 30분 · 남자" */
+export function describeBirth(chart) {
+  const { solar, lunar, time, gender } = chart;
+  const lunarText = lunar ? `(음력 ${lunar.isLeapMonth ? "윤" : ""}${lunar.month}월 ${lunar.day}일)` : "";
+  const timeText = time ? `${time.hour}시 ${time.minute}분` : "태어난 시각 모름";
+  return `양력 ${solar.year}년 ${solar.month}월 ${solar.day}일${lunarText} · ${timeText} · ${gender === "male" ? "남자" : "여자"}`;
+}
+
 /** 무엇을 받는지와 가격, 환불 안내(사기 전에 보여 준다) */
 const Offer = ({ year }) => (
   <div className="pz-plan">
@@ -161,6 +178,16 @@ export default function YearReport({ chart }) {
     };
   }, []);
 
+  /** 서버의 오류 응답을 화면 상태로. 다시 해도 소용없는 오류(final)는 "다시 시도"를 보이지 않는다. */
+  const failed = (mine, sent, error) => {
+    // 서버가 모르는 코드·상담 코드는 이 기기에서 지운다(다시 넣게)
+    if (sent && (error?.code === "unknown" || error?.code === "wrong_kind")) {
+      saveReportCode(null);
+      if (mine === seq.current) setCode(null);
+    }
+    return { status: "error", message: error?.message || "리포트를 가져오지 못했습니다.", final: FINAL_ERRORS.includes(error?.code) };
+  };
+
   const request = async (sent) => {
     const mine = ++seq.current;
     setState({ status: "loading" });
@@ -172,15 +199,36 @@ export default function YearReport({ chart }) {
         body: JSON.stringify({ chart: toReadingRequest(chart, today), year }),
       });
       const data = await res.json().catch(() => null);
-      next =
-        res.ok && data?.ok
-          ? { status: "done", ...data }
-          : { status: "error", message: data?.error?.message || "리포트를 가져오지 못했습니다." };
-      // 서버가 모르는 코드는 이 기기에서 지운다(다시 넣게)
-      if (sent && (data?.error?.code === "unknown" || data?.error?.code === "wrong_kind")) {
-        saveReportCode(null);
-        if (mine === seq.current) setCode(null);
-      }
+      if (res.ok && data?.ok) next = { status: "done", ...data };
+      else if (data) next = failed(mine, sent, data.error);
+      else throw new Error("not_json"); // 중간 연결(Cloudflare 등)이 끊겨 서버의 답이 아닌 것이 왔다
+    } catch {
+      // 연결이 끊겨도 서버는 리포트를 마저 만들고 있을 수 있다. 만들어졌으면 다시 열 때 코드를 또 쓰지 않고 저장본이 나온다.
+      next = sent
+        ? { status: "error", lost: true, message: "연결이 끊겼습니다. 리포트가 아직 만들어지는 중일 수 있습니다. 1분쯤 뒤에 \"다시 열기\"를 누르면 코드를 다시 쓰지 않고 볼 수 있습니다." }
+        : { status: "error", message: "리포트 서버에 연결하지 못했습니다." };
+    }
+    if (mine === seq.current) setState(next);
+  };
+
+  // 코드로 펼치기: 먼저 코드를 확인하고, 아직 리포트를 만들지 않은 코드면 어느 사주로 만드는지 확인을 받는다
+  const open = async (sent) => {
+    if (free) return request(null);
+    const mine = ++seq.current;
+    setState({ status: "checking" });
+    let next;
+    try {
+      const res = await fetch("/api/report", { headers: passHeaders(sent) });
+      const data = await res.json().catch(() => null);
+      const p = data?.ok ? data.pass : null;
+      if (!p) next = data ? failed(mine, sent, data.error) : { status: "error", message: "코드를 확인하지 못했습니다. 잠시 뒤에 다시 해 주세요." };
+      else if (p.state === "expired" || p.state === "revoked" || (!p.bound && p.state !== "ok"))
+        next = { status: "error", message: LOOK_TEXT[p.state] ?? LOOK_TEXT.used_up, final: true };
+      else if (p.bound) {
+        // 이미 만든 코드: 같은 사주면 저장본이, 다른 사주면 안내가 온다
+        if (mine === seq.current) request(sent);
+        return;
+      } else next = { status: "confirm" };
     } catch {
       next = { status: "error", message: "리포트 서버에 연결하지 못했습니다." };
     }
@@ -194,7 +242,7 @@ export default function YearReport({ chart }) {
     saveReportCode(typed);
     setCode(typed);
     setValue("");
-    request(typed);
+    open(typed);
   };
   const forget = () => {
     saveReportCode(null);
@@ -244,10 +292,41 @@ export default function YearReport({ chart }) {
                       <span>{code}</span>
                     </p>
                   )}
-                  <button type="button" onClick={() => request(free ? null : code)} className="cz-cta">
-                    {state.status === "error" ? "다시 시도" : "리포트 펼치기"}
-                  </button>
-                  {!free && (
+                  {state.status === "checking" ? (
+                    <p className="pz-fine" role="status">
+                      코드를 확인하고 있습니다…
+                    </p>
+                  ) : state.status === "confirm" ? (
+                    <div className="pz-order" role="group" aria-label="리포트를 만들 사주 확인">
+                      <p>
+                        <b className="pz-order-name">{describeBirth(chart)}</b> 사주로 만듭니다. 한 번 만들면 이 코드로 다른 사람의 리포트는 만들 수
+                        없습니다.
+                      </p>
+                      <div className="pz-order-actions">
+                        <button type="button" className="pz-cta" onClick={() => request(code)}>
+                          만들기
+                        </button>
+                        <button type="button" className="pz-link" onClick={() => setState({ status: "idle" })}>
+                          취소
+                        </button>
+                      </div>
+                    </div>
+                  ) : state.final ? (
+                    // 다시 해도 소용없는 오류: 코드를 지우거나 새로 산다
+                    <div className="pz-order-actions">
+                      <button type="button" className="pz-apply" onClick={forget}>
+                        이 기기에서 코드 지우기
+                      </button>
+                      <button type="button" className="pz-apply" onClick={() => setBuying(true)}>
+                        다른 리포트 신청하기
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" onClick={() => (free ? request(null) : state.lost ? request(code) : open(code))} className="cz-cta">
+                      {state.lost ? "다시 열기" : state.status === "error" ? "다시 시도" : "리포트 펼치기"}
+                    </button>
+                  )}
+                  {!free && !state.final && (
                     <button type="button" className="pz-link" onClick={forget}>
                       이 기기에서 코드 지우기
                     </button>
@@ -293,9 +372,11 @@ export default function YearReport({ chart }) {
                     }
                   />
                 ) : code ? (
-                  <button type="button" className="pz-link" onClick={() => setBuying(true)}>
-                    다른 사람의 리포트 신청하기
-                  </button>
+                  !state.final && (
+                    <button type="button" className="pz-link" onClick={() => setBuying(true)}>
+                      다른 사람의 리포트 신청하기
+                    </button>
+                  )
                 ) : (
                   <button type="button" className="cz-cta" onClick={() => setBuying(true)}>
                     신청하기 · {formatWon(plan.price)}

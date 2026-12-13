@@ -34,8 +34,10 @@ export function createPassDesk({ store, tries }) {
     look: (code) => store?.look(code) ?? null,
     // 리포트 이용권(createReportGate 가 쓴다)
     get: (code) => store?.get(code) ?? null,
-    keepReport: (code, r) => !!store?.keepReport(code, r),
+    bindReport: (code, r) => store?.bindReport(code, r) ?? "unknown",
+    saveReport: (code, saved) => store?.saveReport(code, saved),
     savedReport: (code) => store?.savedReport(code) ?? null,
+    lockReport: (code) => store?.lockReport(code) ?? null,
   };
 }
 

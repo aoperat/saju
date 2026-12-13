@@ -8,12 +8,20 @@ import { spawnSync } from "node:child_process";
 import { computeChart } from "../src/saju/chart.js";
 import { toReadingRequest } from "../src/saju/readingRequest.js";
 import { PASS_PLANS, planKind } from "../src/data/passPlans.js";
-import { createPassStore } from "../server/pass/store.js";
+import { createPassStore, REPORT_LOCK_STALE_MS } from "../server/pass/store.js";
 import { createPassDesk, passTryLimits } from "../server/pass/desk.js";
 import { createOrderStore } from "../server/pass/orders.js";
 import { createOrderApi, orderLimits, DEPOSIT_SECRET_MIN } from "../server/pass/orderApi.js";
 import { createRateLimiter } from "../server/rateLimit.js";
-import { createYearReportService, createReportGate, reportChartKey } from "../server/reading/yearReport.js";
+import {
+  createYearReportService,
+  createReportGate,
+  reportChartKey,
+  reportPreviewOpen,
+  REPORT_FAIL_LIMIT,
+} from "../server/reading/yearReport.js";
+import { previewInBundle } from "../vite.config.js";
+import { describeBirth } from "../src/components/YearReport.jsx";
 import { createConsultGate, consultLimits } from "../server/reading/consult.js";
 import { createAdminApp, readCookie } from "../admin/app.mjs";
 import { passNotice } from "../server/notify.mjs";
@@ -50,8 +58,8 @@ beforeEach(() => {
 afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 /** 리포트 창구. parse 는 모델 호출 대신 부르는 함수(부른 횟수를 센다). */
-function makeGate({ parse = () => fakeMessage(goodOutput()), preview = false, tries = 10 } = {}) {
-  const store = createPassStore(dir, { now });
+function makeGate({ parse = () => fakeMessage(goodOutput()), preview = false, tries = 10, sold = true } = {}) {
+  const store = sold ? createPassStore(dir, { now }) : null;
   const passes = createPassDesk({ store, tries: createRateLimiter({ perKey: tries, windowMs: 3600_000, daily: Infinity, now }) });
   const calls = [];
   const logs = [];
@@ -60,9 +68,9 @@ function makeGate({ parse = () => fakeMessage(goodOutput()), preview = false, tr
     getEnv: () => ({ ANTHROPIC_API_KEY: "test-key-not-real" }),
     logError: (k) => logs.push(k),
     getStore: () => null,
-    now: () => NOW,
+    now: () => new Date(clock),
   });
-  const gate = createReportGate({ service, passes, preview, now: () => NOW, logError: (k) => logs.push(k) });
+  const gate = createReportGate({ service, passes, preview, now: () => new Date(clock), logError: (k) => logs.push(k) });
   return { gate, store, passes, calls, logs };
 }
 
@@ -132,12 +140,40 @@ describe("리포트 주문", () => {
 });
 
 describe("리포트 창구", () => {
-  it("미리보기는 코드 없이 만든다", async () => {
-    const { gate, calls } = makeGate({ preview: true });
+  it("미리보기는 이용권을 받지 않는 서버에서만 코드 없이 만든다", async () => {
+    const { gate, calls } = makeGate({ preview: true, sold: false });
+    expect(gate.free).toBe(true);
     const out = await gate.handle("k", request(), undefined);
     expect(out.status).toBe(200);
     expect(out.body.report.months).toHaveLength(14);
     expect(calls).toHaveLength(1);
+  });
+
+  it("이용권을 받는 서버에서는 REPORT_PREVIEW=1 이어도 공짜로 만들지 않는다", async () => {
+    expect(reportPreviewOpen(true, false)).toBe(true);
+    expect(reportPreviewOpen(true, true)).toBe(false);
+    expect(reportPreviewOpen(false, false)).toBe(false);
+    const { gate, store, calls } = makeGate({ preview: true });
+    expect(gate.free).toBe(false);
+    const none = await gate.handle("k", request(), undefined);
+    expect(none.status).toBe(402);
+    expect(none.body.error.code).toBe("pass_required");
+    expect(calls).toHaveLength(0);
+    // 코드를 보내면 코드 규칙대로
+    const code = store.issue({ plan: "report" }).code;
+    expect((await gate.handle("k", request(), code)).status).toBe(200);
+    expect(store.get(code).used).toBe(1);
+    expect((await gate.handle("k", request(OTHER), code)).status).toBe(409);
+  });
+
+  it("빌드한 화면에는 미리보기를 넣지 않고, 개발 서버에서도 이용권 폴더가 있으면 넣지 않는다", () => {
+    const env = { REPORT_PREVIEW: "1" };
+    expect(previewInBundle({ command: "build", mode: "production", env })).toBe(false);
+    expect(previewInBundle({ command: "build", mode: "development", env })).toBe(false);
+    expect(previewInBundle({ command: "serve", mode: "production", env })).toBe(false);
+    expect(previewInBundle({ command: "serve", mode: "development", env })).toBe(true);
+    expect(previewInBundle({ command: "serve", mode: "development", env: { ...env, PASS_STORE_DIR: ".data/passes" } })).toBe(false);
+    expect(previewInBundle({ command: "serve", mode: "development", env: {} })).toBe(false);
   });
 
   it("이용권 저장소가 없고 미리보기도 아니면 열지 않는다", async () => {
@@ -295,12 +331,152 @@ describe("리포트 창구", () => {
     expect(store.savedReport(code).year).toBe(2027);
   });
 
-  it("미리보기 서버여도 코드를 보내면 코드 규칙대로 다룬다", async () => {
-    const { gate, store } = makeGate({ preview: true });
+  it("저장본을 잃은 뒤 입춘이 지나 해가 바뀌어도 묶인 해로 다시 만든다", async () => {
+    const { gate, store, calls } = makeGate();
+    // 2027년 1월(입춘 전)에 2026년 리포트를 만든다. 다시 열 수 있는 기간은 2028년 1월까지다.
+    clock = Date.parse("2027-01-20T03:00:00Z");
     const code = store.issue({ plan: "report" }).code;
+    expect((await gate.handle("k", request(ME, 2026), code)).status).toBe(200);
+    fs.rmSync(path.join(dir, "reports", `${code}.json`));
+    clock = Date.parse("2027-02-10T03:00:00Z"); // 2027년 입춘(2월 4일) 뒤: 지금 살 수 있는 해는 2027·2028
+    const out = await gate.handle("k", request(ME, 2027), code);
+    expect(out.status).toBe(200);
+    expect(out.body.year).toBe(2026);
+    expect(out.body.flow.year).toBe(2026);
+    expect(calls).toHaveLength(2);
+    expect(store.get(code)).toMatchObject({ used: 1, reportYear: 2026 });
+    expect(store.savedReport(code).year).toBe(2026);
+    // 묶이지 않은 코드로는 지난해를 여전히 살 수 없다
+    const fresh = store.issue({ plan: "report" }).code;
+    expect((await gate.handle("k", request(ME, 2026), fresh)).status).toBe(400);
+  });
+
+  it("코드에 묶다가 실패하면 리포트를 내보내지 않고 코드도 쓰지 않는다", async () => {
+    const { gate, store, passes, logs } = makeGate();
+    const code = store.issue({ plan: "report" }).code;
+    passes.bindReport = () => {
+      throw new Error("디스크 오류");
+    };
+    const out = await gate.handle("k", request(), code);
+    expect(out.status).toBe(500);
+    expect(out.body.ok).toBe(false);
+    expect(out.body.report).toBeUndefined();
+    expect(out.body.error).toMatchObject({ code: "bind_failed" });
+    expect(out.body.error.message).toContain("잠시 뒤");
+    expect(logs).toContain("bind_failed");
+    expect(store.get(code)).toMatchObject({ used: 0 });
+    expect(store.savedReport(code)).toBeNull();
+  });
+
+  it("묶은 뒤 리포트 파일을 쓰다 실패하면 리포트는 주고, 같은 명식으로만 다시 만든다", async () => {
+    const { gate, store, passes, calls, logs } = makeGate();
+    const code = store.issue({ plan: "report" }).code;
+    const save = passes.saveReport;
+    passes.saveReport = () => {
+      throw new Error("디스크 오류");
+    };
+    const out = await gate.handle("k", request(), code);
+    expect(out.status).toBe(200);
+    expect(logs).toContain("save_failed");
+    expect(store.get(code)).toMatchObject({ used: 1, reportFor: reportChartKey(ME) });
+    passes.saveReport = save;
+    // 다른 사주로는 만들 수 없다
+    expect((await gate.handle("k", request(OTHER), code)).body.error.code).toBe("other_chart");
+    // 같은 사주로 다시 열면 다시 만들어 저장한다(코드는 다시 세지 않는다)
     expect((await gate.handle("k", request(), code)).status).toBe(200);
+    expect(calls).toHaveLength(2);
     expect(store.get(code).used).toBe(1);
-    expect((await gate.handle("k", request(OTHER), code)).status).toBe(409);
+    expect(store.savedReport(code)?.report).toBeTruthy();
+  });
+
+  it("만드는 사이 다른 쪽이 코드를 다른 사주에 묶었으면 새로 만든 리포트를 내보내지 않는다", async () => {
+    let release;
+    const hold = new Promise((r) => (release = r));
+    const { gate, store } = makeGate({ parse: async () => (await hold, fakeMessage(goodOutput())) });
+    const code = store.issue({ plan: "report" }).code;
+    const a = gate.handle("k", request(), code);
+    // 다른 프로세스가 같은 코드를 다른 사주에 묶은 상황
+    expect(createPassStore(dir, { now }).bindReport(code, { chartKey: reportChartKey(OTHER), year: 2027 })).toBe("bound");
+    release();
+    const out = await a;
+    expect(out.status).toBe(409);
+    expect(out.body.error.code).toBe("other_chart");
+    expect(out.body.report).toBeUndefined();
+    expect(store.get(code).reportFor).toBe(reportChartKey(OTHER));
+    expect(store.savedReport(code)).toBeNull();
+  });
+
+  it("같은 이용권 폴더를 쓰는 다른 프로세스(다른 창구)가 만드는 중이면 만들지 않는다. 멈춘 잠금은 치운다", async () => {
+    let release;
+    const hold = new Promise((r) => (release = r));
+    const one = makeGate({ parse: async () => (await hold, fakeMessage(goodOutput())) });
+    const two = makeGate();
+    const code = one.store.issue({ plan: "report" }).code;
+    const a = one.gate.handle("k", request(), code);
+    const b = await two.gate.handle("k", request(), code);
+    expect(b.body.error.code).toBe("busy");
+    expect(two.calls).toHaveLength(0);
+    release();
+    expect((await a).status).toBe(200);
+    expect(fs.existsSync(path.join(dir, "reports", `${code}.lock`))).toBe(false);
+
+    // 멈춘 채 남은 잠금: 오래되면 치우고 잡는다
+    const fresh = one.store.issue({ plan: "report" }).code;
+    const lock = path.join(dir, "reports", `${fresh}.lock`);
+    fs.writeFileSync(lock, "");
+    expect(one.store.lockReport(fresh)).toBeNull();
+    const old = (Date.now() - REPORT_LOCK_STALE_MS - 1000) / 1000;
+    fs.utimesSync(lock, old, old);
+    const free = one.store.lockReport(fresh);
+    expect(typeof free).toBe("function");
+    free();
+    expect(fs.existsSync(lock)).toBe(false);
+  });
+
+  it("한 코드로 하루에 다섯 번 실패하면 그날은 더 만들지 않는다", async () => {
+    const { gate, store, calls } = makeGate({ parse: () => fakeMessage(null, { stop_reason: "refusal" }) });
+    const code = store.issue({ plan: "report" }).code;
+    for (let i = 0; i < REPORT_FAIL_LIMIT; i++) expect((await gate.handle("k", request(), code)).status).toBe(502);
+    const out = await gate.handle("k", request(), code);
+    expect(out.status).toBe(429);
+    expect(out.body.error.code).toBe("too_many_failures");
+    expect(out.body.error.message).toContain("내일");
+    expect(calls).toHaveLength(REPORT_FAIL_LIMIT);
+    expect(store.get(code).used).toBe(0);
+    // 다른 코드는 따로 센다
+    expect((await gate.handle("k", request(), store.issue({ plan: "report" }).code)).status).toBe(502);
+    // 다음 날(한국 날짜)에는 다시 해 볼 수 있다
+    clock += 86_400_000;
+    expect((await gate.handle("k", request(), code)).status).toBe(502);
+  });
+
+  it("코드 확인은 쓸 수 있는지와 이미 만들었는지만 알려 준다", async () => {
+    const { gate, store } = makeGate();
+    const code = store.issue({ plan: "report" }).code;
+    expect(gate.look("k", code).body).toEqual({ ok: true, pass: { state: "ok", bound: false } });
+    await gate.handle("k", request(), code);
+    expect(gate.look("k", code).body).toEqual({ ok: true, pass: { state: "used_up", bound: true } });
+    expect(gate.look("k", undefined).status).toBe(402);
+    expect(gate.look("k", "SAJU-AAAAA-AAAAA").body.error.code).toBe("unknown");
+    expect(gate.look("k", store.issue({ plan: "basic" }).code).body.error.code).toBe("wrong_kind");
+    store.revoke(code);
+    expect(gate.look("k", code).body.pass).toEqual({ state: "revoked", bound: true });
+    expect(JSON.stringify(gate.look("k", code).body)).not.toContain(reportChartKey(ME));
+  });
+
+  it("명식 지문은 유의점의 순서와 겹침에 흔들리지 않는다", () => {
+    const a = { ...ME, uncertaintyCodes: ["late_rat_hour", "hour_unknown"] };
+    const b = { ...ME, uncertaintyCodes: ["hour_unknown", "late_rat_hour", "hour_unknown"] };
+    expect(reportChartKey(a)).toBe(reportChartKey(b));
+    expect(reportChartKey(a)).not.toBe(reportChartKey({ ...ME, uncertaintyCodes: ["hour_unknown"] }));
+  });
+
+  it("확인 문구에 양력·음력 생년월일, 시각(모르면 모름), 성별이 들어간다", () => {
+    const known = computeChart({ calendar: "solar", year: 1990, month: 5, day: 15, hour: 12, minute: 30, gender: "male" }).chart;
+    expect(describeBirth(known)).toMatch(/^양력 1990년 5월 15일\(음력 \d+월 \d+일\) · 12시 30분 · 남자$/);
+    const unknown = computeChart({ calendar: "lunar", year: 1985, month: 1, day: 12, hour: null, gender: "female" }).chart;
+    expect(describeBirth(unknown)).toContain("(음력 1월 12일)");
+    expect(describeBirth(unknown)).toContain("태어난 시각 모름 · 여자");
   });
 });
 
@@ -357,6 +533,19 @@ describe("관리 페이지와 알림", () => {
     expect(s.sales.today).toEqual({ count: 2, sum: REPORT_PRICE + PASS_PLANS.basic.price });
     expect(s.salesByPlan.today).toEqual({ report: 1, basic: 1 });
     expect(s.passes.find((p) => p.plan === "report")).toMatchObject({ state: "ok" });
+  });
+
+  it("상품이 적혀 있지 않은 예전 이용권은 상품별 판매에서 상담 이용권으로 센다", () => {
+    const passes = createPassStore(dir, { now });
+    const orders = createOrderStore(dir, { passes, now, lockWaitMs: 0 });
+    const app = createAdminApp({ orders, passes, password: PASSWORD, now });
+    const { code } = passes.issue({ plan: "basic" });
+    const file = path.join(dir, `${code}.json`);
+    const { plan: _plan, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify(old));
+    const call = (method, pathname, body = null, extra = {}) => app.handle({ method, pathname, body, host: HOST, json: method === "POST", ...extra });
+    const cookie = `saju_admin=${readCookie(call("POST", "/api/login", { password: PASSWORD }).headers["Set-Cookie"], "saju_admin")}`;
+    expect(call("GET", "/api/state", null, { cookie }).body.salesByPlan.today).toEqual({ basic: 1 });
   });
 
   it("새 신청 알림 글에 상품 이름이 들어간다", () => {

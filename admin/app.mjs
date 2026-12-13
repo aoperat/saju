@@ -92,7 +92,11 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
   };
   const soldByPlan = (list, from) => {
     const out = {};
-    for (const p of sold(list, from)) out[p.plan] = (out[p.plan] ?? 0) + 1;
+    // 상품이 적혀 있지 않은 예전 이용권은 상담 이용권으로 센다
+    for (const p of sold(list, from)) {
+      const plan = p.plan ?? DEFAULT_PASS_PLAN;
+      out[plan] = (out[plan] ?? 0) + 1;
+    }
     return out;
   };
 
