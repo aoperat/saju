@@ -8,6 +8,8 @@ import { loadReportCode, saveReportCode, passHeaders, REPORT_PASS_EVENT } from "
 import { goTo } from "../pages/route.js";
 import { Cited, SourceList } from "./Reading.jsx";
 import BuyBox from "./BuyBox.jsx";
+import YearGather, { GATHER_STEPS as STEPS } from "./YearGather.jsx";
+import { ELEMENT_HEX } from "./motion/shared.js";
 import "./motion/cosmos.css";
 import "./pass.css";
 
@@ -26,12 +28,30 @@ const RULES = [
   ["二", "달마다 그 달에만 있는 관계에서 출발합니다", "뚜렷한 관계가 없는 달은 평이한 달이라고 적습니다."],
   ["三", "옛 책이 말하지 않는 것은 그렇다고 밝힙니다", "옛 책은 달마다의 운을 따로 풀지 않습니다. 달의 풀이는 그해의 운을 보는 원리를 달에 넓혀 읽은 것입니다."],
 ];
-const STEPS = [
-  [0, "그해와 달의 글자를 세웁니다"],
-  [6, "달마다 내 사주와 맺는 관계를 살핍니다"],
-  [16, "달마다의 흐름을 씁니다"],
-  [32, "근거 구절을 확인합니다"],
-];
+
+// 달마다의 얼굴: 지지가 정하는 계절과 그 달을 여는 절기, 그리고 카드에 흐르는 무늬(fx).
+// 계절·절기는 달력의 사실이고 풀이가 아니다. 무늬는 꾸밈일 뿐 좋고 나쁨을 뜻하지 않는다.
+const MONTH_FACE = {
+  인: { season: "초봄", term: "立春", fx: "sprout", n: 9 },
+  묘: { season: "봄 한가운데", term: "驚蟄", fx: "petal", n: 9 },
+  진: { season: "늦봄", term: "淸明", fx: "mist", n: 4 },
+  사: { season: "초여름", term: "立夏", fx: "heat", n: 10 },
+  오: { season: "한여름", term: "芒種", fx: "sun", n: 9 },
+  미: { season: "늦여름", term: "小暑", fx: "firefly", n: 9 },
+  신: { season: "초가을", term: "立秋", fx: "glint", n: 5 },
+  유: { season: "가을 한가운데", term: "白露", fx: "leaf", n: 8 },
+  술: { season: "늦가을", term: "寒露", fx: "ember", n: 10 },
+  해: { season: "초겨울", term: "立冬", fx: "rain", n: 12 },
+  자: { season: "한겨울", term: "大雪", fx: "snow", n: 12 },
+  축: { season: "늦겨울", term: "小寒", fx: "frost", n: 9 },
+};
+const STEM_EL = { 갑: "목", 을: "목", 병: "화", 정: "화", 무: "토", 기: "토", 경: "금", 신: "금", 임: "수", 계: "수" };
+const BRANCH_EL = { 자: "수", 축: "토", 인: "목", 묘: "목", 진: "토", 사: "화", 오: "화", 미: "토", 신: "금", 유: "금", 술: "토", 해: "수" };
+// 무늬 조각의 자리·빠르기: 달과 조각 번호로 정해 다시 그려도 같은 자리에 놓인다
+const scatter = (seed, k) => {
+  const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
 
 const md = (iso) => `${Number(iso.slice(5, 7))}.${Number(iso.slice(8, 10))}`;
 const pad = (n) => String(n).padStart(2, "0");
@@ -42,7 +62,7 @@ export function defaultReportYear(today = todayKst()) {
   return today.month >= 11 || today.year > y ? y + 1 : y;
 }
 
-const Wait = () => {
+const Wait = ({ pillars, year }) => {
   const [sec, setSec] = useState(0);
   useEffect(() => {
     const started = Date.now();
@@ -51,8 +71,9 @@ const Wait = () => {
   }, []);
   const active = STEPS.reduce((acc, [t], i) => (sec >= t ? i : acc), 0);
   return (
-    <div className="rz-wait" role="status" aria-live="polite">
-      <ol className="rz-steps">
+    <div className="rz-wait">
+      <YearGather pillars={pillars} year={year} />
+      <ol className="rz-steps" role="status" aria-live="polite">
         {STEPS.map(([, label], i) => (
           <li key={label} className={i < active ? "is-done" : i === active ? "is-active" : ""}>
             <span className="rz-dot" />
@@ -94,27 +115,111 @@ const Strip = ({ months, tones, nowIndex }) => (
   </nav>
 );
 
-const Month = ({ month, item, sources, isNow }) => (
-  <article id={`yr-month-${month.index}`} className={`yr-month scroll-mt-20${isNow ? " is-now" : ""}`}>
-    <header>
-      <p className="yr-period">
-        {md(month.from)}
-        <span aria-hidden="true">—</span>
-        <span className="sr-only">부터</span>
-        {md(month.until)}
-      </p>
-      <p className="yr-ganji" lang="zh" title={`${month.stem}${month.branch}월`}>
-        {hanja(month)}月
-      </p>
-      <p className="yr-tags">
-        <span className={`yr-tone ${TONE_CLASS[item.tone]}`}>{item.tone === "주의" ? "살필 달" : item.tone}</span>
-        {isNow && <span className="rz-now">NOW</span>}
-        {month.lead && <span className="yr-lead">입춘 전</span>}
-      </p>
-    </header>
-    <Cited item={item} sources={sources} className="rz-body" anchor="yr-source" />
-  </article>
-);
+/** 화면에 들어온 동안만 무늬를 움직이고, 처음 들어올 때 한 번 떠오르게 한다 */
+function useInView() {
+  const ref = useRef(null);
+  const [view, setView] = useState({ live: false, seen: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof IntersectionObserver === "undefined") return setView({ live: true, seen: true });
+    const io = new IntersectionObserver(([e]) => setView((v) => ({ live: e.isIntersecting, seen: v.seen || e.isIntersecting })), { rootMargin: "60px 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+  return [ref, view];
+}
+
+/** 그 달의 글자가 내 사주와 맺는 관계(계산값)를 짧은 표로 */
+const Facts = ({ month }) => {
+  // 기둥마다 한 칸: "월주와 천간합·육해". 부딪히는 관계가 하나라도 있으면 살필 색, 합만 있으면 순한 색
+  const rel = (month.relations ?? []).map((r) => {
+    const names = [...r.stem.map((n) => (n === "같은 글자" ? "천간이 같은 글자" : n)), ...r.branch.map((n) => (n.startsWith("같은 글자") ? `지지가 ${n}` : n))];
+    const care = names.some((n) => /충|형|해|원진/.test(n));
+    return { text: `${r.pillar}와 ${names.join("·")}`, tone: care ? "is-care" : names.some((n) => n.includes("합")) ? "is-good" : "" };
+  });
+  return (
+    <ul className="yr-facts" aria-label="이 달의 글자가 내 사주와 맺는 관계(계산값)">
+      {month.tenGod && (
+        <li className="is-god">
+          {month.tenGod.stem} · {month.tenGod.branch}
+        </li>
+      )}
+      {(month.brings ?? []).map((e) => (
+        <li key={e} className="is-new">
+          사주에 없던 {e} 기운
+        </li>
+      ))}
+      {rel.map((r) => (
+        <li key={r.text} className={r.tone}>
+          {r.text}
+        </li>
+      ))}
+      {rel.length === 0 && <li>뚜렷한 관계 없음</li>}
+    </ul>
+  );
+};
+
+const Month = ({ month, item, sources, isNow, count }) => {
+  const [ref, view] = useInView();
+  const face = MONTH_FACE[month.branch];
+  const style = { "--m-a": ELEMENT_HEX[BRANCH_EL[month.branch]], "--m-b": ELEMENT_HEX[STEM_EL[month.stem]] };
+  return (
+    <article
+      ref={ref}
+      id={`yr-month-${month.index}`}
+      className={`yr-m scroll-mt-20 ${TONE_CLASS[item.tone]}${isNow ? " is-now" : ""}${view.live ? " is-live" : ""}${view.seen ? " is-seen" : ""}`}
+      style={style}
+    >
+      <div className={`yr-fx fx-${face.fx}`} aria-hidden="true">
+        {Array.from({ length: face.n }, (_, k) => (
+          <i
+            key={k}
+            style={{
+              "--x": `${(scatter(month.index, k) * 100).toFixed(1)}%`,
+              "--y": `${(scatter(month.index + 31, k) * 100).toFixed(1)}%`,
+              "--d": `${(-scatter(month.index + 7, k) * 9).toFixed(2)}s`,
+              "--t": `${(5 + scatter(month.index + 13, k) * 6).toFixed(2)}s`,
+              "--s": (0.6 + scatter(month.index + 19, k) * 0.9).toFixed(2),
+              "--k": k,
+            }}
+          />
+        ))}
+      </div>
+      <span className="yr-wm" lang="zh" aria-hidden="true">
+        {BRANCH_HANJA[month.branch]}
+      </span>
+      <header className="yr-m-head">
+        <p className="yr-ganji" lang="zh" title={`${month.stem}${month.branch}월`}>
+          <b>{STEM_HANJA[month.stem]}</b>
+          <i>{BRANCH_HANJA[month.branch]}</i>
+          <small>月</small>
+        </p>
+        <div className="yr-m-meta">
+          <p className="yr-period">
+            {md(month.from)}
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">부터</span>
+            {md(month.until)}
+          </p>
+          <p className="yr-season">
+            <span lang="zh">{face.term}</span> {month.term}부터 · {face.season}
+          </p>
+        </div>
+        <p className="yr-tags">
+          {isNow && <span className="rz-now">NOW</span>}
+          {month.lead && <span className="yr-lead">입춘 전</span>}
+          <span className={`yr-tone ${TONE_CLASS[item.tone]}`}>{item.tone === "주의" ? "살필 달" : item.tone}</span>
+          <span className="yr-no" aria-hidden="true">
+            {pad(month.index)}
+            <small>/{pad(count)}</small>
+          </span>
+        </p>
+      </header>
+      <Facts month={month} />
+      <Cited item={item} sources={sources} className="rz-body" anchor="yr-source" />
+    </article>
+  );
+};
 
 // 다시 해도 소용없는 오류(코드를 지우거나 새로 사야 한다)
 const FINAL_ERRORS = ["other_chart", "expired", "revoked", "used_up"];
@@ -264,7 +369,7 @@ export default function YearReport({ chart }) {
             <em>달마다</em> 짚어 드립니다.
           </h3>
           {loading ? (
-            <Wait />
+            <Wait pillars={chart.pillars} year={year} />
           ) : (
             <>
               <ol className="rz-rules">
@@ -414,9 +519,9 @@ export default function YearReport({ chart }) {
         <Strip months={flow.months} tones={tones} nowIndex={nowIndex} />
       </div>
 
-      <div className="rz-card yr-months">
+      <div className="yr-months">
         {flow.months.map((m) => (
-          <Month key={m.index} month={m} item={items[m.index]} sources={report.sources} isNow={m.index === nowIndex} />
+          <Month key={m.index} month={m} item={items[m.index]} sources={report.sources} isNow={m.index === nowIndex} count={flow.months.length} />
         ))}
       </div>
 

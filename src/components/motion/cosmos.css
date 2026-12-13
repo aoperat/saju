@@ -656,24 +656,156 @@ a.rz-cite:hover { background: rgba(245, 198, 106, 0.18); }
 .yr-legend .is-care i { background: var(--yr-care); opacity: 1; }
 .yr-legend em { font-style: normal; margin-left: auto; font-size: 11.5px; color: #74777a; }
 
-.yr-months { padding-top: 6px; padding-bottom: 6px; }
-.yr-month { display: grid; grid-template-columns: 108px 1fr; gap: 20px; padding: 24px 0; border-top: 1px solid rgba(255, 255, 255, 0.07); }
-.yr-month:first-child { border-top: 0; }
-.yr-month header { display: flex; flex-direction: column; gap: 8px; }
-.yr-period { font-family: var(--cz-mono); font-size: 13px; letter-spacing: 0.02em; color: var(--cz-text); display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+.yr-months { display: flex; flex-direction: column; gap: 14px; }
+.yr-period { font-family: var(--cz-mono); font-size: 13px; letter-spacing: 0.02em; color: var(--cz-text); display: flex; gap: 6px; white-space: nowrap; }
 .yr-period span[aria-hidden] { color: #5d6062; }
-.yr-ganji { font-family: var(--cz-serif); font-size: 26px; font-weight: 800; line-height: 1.1; color: #fff; letter-spacing: 0.04em; }
-.yr-month.is-now .yr-ganji { color: var(--cz-gold-hi); }
-.yr-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
-.yr-tone { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); color: var(--cz-mute); white-space: nowrap; }
+.yr-tone { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, 0.14); color: #a9a69d; white-space: nowrap; }
 .yr-tone.is-good { color: #8fd6b4; border-color: rgba(143, 214, 180, 0.4); background: rgba(143, 214, 180, 0.08); }
 .yr-tone.is-care { color: var(--cz-ember); border-color: rgba(255, 157, 92, 0.45); background: rgba(255, 157, 92, 0.08); }
 .yr-lead { font-size: 11px; color: #74777a; white-space: nowrap; }
+
+/* 달 카드: 달마다 지지의 오행(--m-a)과 천간의 오행(--m-b)으로 물들이고, 계절 무늬(yr-fx)를 하나씩 띄운다 */
+.yr-m {
+  position: relative; overflow: hidden; isolation: isolate; padding: 24px 24px 22px; border-radius: 18px;
+  border: 1px solid color-mix(in srgb, var(--m-a) 24%, rgba(255, 255, 255, 0.06));
+  background:
+    radial-gradient(90% 120% at 100% 0%, color-mix(in srgb, var(--m-a) 14%, transparent), transparent 62%),
+    radial-gradient(60% 80% at 0% 100%, color-mix(in srgb, var(--m-b) 8%, transparent), transparent 70%),
+    linear-gradient(165deg, rgba(19, 22, 27, 0.88), rgba(9, 11, 14, 0.93));
+  box-shadow: 0 24px 60px -34px rgba(0, 0, 0, 0.95), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  opacity: 0; transform: translateY(20px); transition: opacity 0.7s ease, transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+.yr-m.is-seen { opacity: 1; transform: none; }
+.yr-m::before { content: ""; position: absolute; left: 24px; right: 24px; top: 0; height: 1px; background: linear-gradient(90deg, var(--m-b), var(--m-a) 45%, transparent); opacity: 0.8; }
+.yr-m.is-now { border-color: var(--cz-gold); box-shadow: 0 0 70px -24px rgba(245, 198, 106, 0.7), 0 24px 60px -34px rgba(0, 0, 0, 0.95); }
+.yr-wm { position: absolute; right: -6px; top: -30px; z-index: -1; font-family: var(--cz-serif); font-size: 200px; font-weight: 800; line-height: 1; color: var(--m-a); opacity: 0.075; pointer-events: none; user-select: none; }
+.yr-m-head { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px 18px; margin-bottom: 14px; }
+.yr-ganji { font-family: var(--cz-serif); font-size: 40px; font-weight: 800; line-height: 1; color: #fff; white-space: nowrap; }
+.yr-ganji b { font-weight: 800; color: var(--m-b); text-shadow: 0 0 24px color-mix(in srgb, var(--m-b) 55%, transparent); }
+.yr-ganji i { font-style: normal; color: var(--m-a); text-shadow: 0 0 24px color-mix(in srgb, var(--m-a) 55%, transparent); }
+.yr-ganji small { font-size: 0.42em; font-weight: 400; color: var(--cz-mute); margin-left: 5px; }
+.yr-m-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.yr-season { font-size: 12px; color: var(--cz-mute); }
+.yr-season span { font-family: var(--cz-serif); font-size: 13px; color: var(--m-a); margin-right: 2px; }
+.yr-tags { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.yr-no { font-family: var(--cz-mono); font-size: 12px; color: var(--cz-text); margin-left: 4px; }
+.yr-no small { color: #5d6062; }
+.yr-facts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; }
+.yr-facts li { font-size: 11.5px; line-height: 1.5; padding: 2px 9px; border-radius: 6px; color: #a9a69d; border: 1px solid rgba(255, 255, 255, 0.09); background: rgba(6, 8, 12, 0.45); white-space: nowrap; }
+.yr-facts .is-god { color: var(--cz-text); border-color: color-mix(in srgb, var(--m-b) 45%, transparent); }
+.yr-facts .is-new { color: var(--m-a); border-color: color-mix(in srgb, var(--m-a) 45%, transparent); }
+.yr-facts .is-good { color: #8fd6b4; border-color: rgba(143, 214, 180, 0.32); }
+.yr-facts .is-care { color: var(--cz-ember); border-color: rgba(255, 157, 92, 0.34); }
+
+/* 계절 무늬: 조각(i)마다 자리(--x, --y)·늦춤(--d)·빠르기(--t)·크기(--s)가 다르다. 화면에 보이는 카드만 움직인다. */
+.yr-fx { position: absolute; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(100deg, rgba(0, 0, 0, 0.25) 10%, #000 70%); mask-image: linear-gradient(100deg, rgba(0, 0, 0, 0.25) 10%, #000 70%); }
+.yr-fx i { position: absolute; left: var(--x); top: var(--y); opacity: 0; animation: 0s linear var(--d) infinite paused; animation-duration: var(--t); }
+.yr-m.is-live .yr-fx i { animation-play-state: running; }
+/* 寅 초봄: 싹이 올라온다 */
+.fx-sprout i { top: auto; bottom: 0; width: 1.5px; height: calc(46px * var(--s)); transform-origin: bottom; background: linear-gradient(to top, var(--m-a), transparent); animation-name: fx-grow; animation-timing-function: ease-out; }
+.fx-sprout i::after { content: ""; position: absolute; left: -3px; top: -3px; width: 7px; height: 7px; border-radius: 7px 0; background: var(--m-a); }
+/* 卯 봄: 꽃잎이 흩날린다 */
+.fx-petal i { top: -12px; width: calc(8px * var(--s)); height: calc(6px * var(--s)); border-radius: 80% 0 80% 0; background: color-mix(in srgb, var(--m-a) 45%, #ffd3e2); animation-name: fx-fall; animation-duration: calc(var(--t) * 1.5); }
+/* 辰 늦봄: 안개가 흐른다 */
+.fx-mist i { left: -50%; width: 70%; height: 44px; border-radius: 50%; background: color-mix(in srgb, var(--m-a) 55%, #dfe6e2); filter: blur(18px); animation-name: fx-mist; animation-duration: calc(var(--t) * 3.2); }
+/* 巳 초여름: 아지랑이가 오른다 */
+.fx-heat i { top: auto; bottom: -4px; width: calc(30px * var(--s)); height: 1px; border-radius: 1px; background: var(--m-a); filter: blur(0.5px); animation-name: fx-shimmer; animation-duration: calc(var(--t) * 1.1); }
+/* 午 한여름: 볕이 내리쬔다 */
+.fx-sun::after { content: ""; position: absolute; right: -60px; top: -60px; width: 170px; height: 170px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--m-a) 70%, #ffd38a), transparent 68%); opacity: 0.32; }
+.fx-sun i { left: auto; right: 10px; top: 10px; width: 300px; height: 1.5px; transform-origin: 100% 50%; transform: rotate(calc(var(--k) * -11deg + 4deg)); background: linear-gradient(to left, color-mix(in srgb, var(--m-a) 70%, #ffd38a), transparent 85%); animation-name: fx-ray; animation-timing-function: ease-in-out; }
+/* 未 늦여름: 반딧불이 떠다닌다 */
+.fx-firefly i { width: 4px; height: 4px; border-radius: 50%; background: #f8e7a0; box-shadow: 0 0 10px 2px color-mix(in srgb, var(--m-a) 80%, transparent); animation-name: fx-wander; animation-timing-function: ease-in-out; }
+/* 申 초가을: 쇠붙이에 빛이 스친다 */
+.fx-glint i { left: 0; top: -30%; width: calc(46px * var(--s)); height: 160%; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--m-a) 26%, transparent), transparent); animation-name: fx-sweep; animation-duration: calc(var(--t) * 1.4); animation-timing-function: ease-in-out; }
+/* 酉 가을: 잎이 진다 */
+.fx-leaf i { top: -14px; width: calc(11px * var(--s)); height: calc(7px * var(--s)); border-radius: 0 80% 0 80%; background: color-mix(in srgb, var(--m-a) 30%, #e0913f); animation-name: fx-fall; animation-duration: calc(var(--t) * 1.8); }
+/* 戌 늦가을: 불씨가 오른다 */
+.fx-ember i { top: auto; bottom: -4px; width: calc(3px * var(--s)); height: calc(3px * var(--s)); border-radius: 50%; background: #ffb27a; box-shadow: 0 0 8px 1px #ff8a3c; animation-name: fx-rise; }
+/* 亥 초겨울: 찬비가 내린다 */
+.fx-rain i { top: -34px; width: 1px; height: calc(30px * var(--s)); background: linear-gradient(transparent, var(--m-a)); animation-name: fx-rain; animation-duration: calc(var(--t) * 0.2); }
+/* 子 한겨울: 눈이 내린다 */
+.fx-snow i { top: -10px; width: calc(4px * var(--s)); height: calc(4px * var(--s)); border-radius: 50%; background: #eaf1fb; box-shadow: 0 0 6px rgba(234, 241, 251, 0.7); animation-name: fx-snow; animation-duration: calc(var(--t) * 1.7); }
+/* 丑 늦겨울: 서리가 반짝인다 */
+.fx-frost i, .fx-frost i::after { width: calc(13px * var(--s)); height: calc(13px * var(--s)); background: linear-gradient(#f1f5fb, #f1f5fb) center / 1px 100% no-repeat, linear-gradient(#f1f5fb, #f1f5fb) center / 100% 1px no-repeat; }
+.fx-frost i { animation-name: fx-twinkle; animation-timing-function: ease-in-out; animation-duration: calc(var(--t) * 0.7); }
+.fx-frost i::after { content: ""; position: absolute; inset: 0; transform: rotate(45deg) scale(0.7); }
+@keyframes fx-grow { 0% { transform: scaleY(0); opacity: 0; } 35% { transform: scaleY(1); opacity: 0.75; } 80% { transform: scaleY(1); opacity: 0.55; } 100% { transform: scaleY(1.08); opacity: 0; } }
+@keyframes fx-fall { 0% { transform: translate(0, 0) rotate(0); opacity: 0; } 10% { opacity: 0.7; } 50% { transform: translate(-46px, 210px) rotate(200deg); opacity: 0.6; } 100% { transform: translate(-20px, 430px) rotate(420deg); opacity: 0; } }
+@keyframes fx-mist { 0% { transform: translateX(0); opacity: 0; } 20%, 70% { opacity: 0.22; } 100% { transform: translateX(260%); opacity: 0; } }
+@keyframes fx-shimmer { 0% { transform: translate(0, 0) scaleX(0.6); opacity: 0; } 20% { opacity: 0.5; } 50% { transform: translate(10px, -110px) scaleX(1.2); opacity: 0.35; } 100% { transform: translate(-8px, -240px) scaleX(0.5); opacity: 0; } }
+@keyframes fx-ray { 0%, 100% { opacity: 0.05; } 50% { opacity: 0.5; } }
+@keyframes fx-wander { 0%, 100% { transform: translate(0, 0); opacity: 0; } 25% { transform: translate(16px, -12px); opacity: 0.9; } 50% { transform: translate(-8px, -26px); opacity: 0.15; } 75% { transform: translate(12px, -8px); opacity: 0.8; } }
+@keyframes fx-sweep { 0% { transform: translateX(-140px) skewX(-22deg); opacity: 0; } 30%, 60% { opacity: 1; } 100% { transform: translateX(820px) skewX(-22deg); opacity: 0; } }
+@keyframes fx-rise { 0% { transform: translate(0, 0); opacity: 0; } 15% { opacity: 0.9; } 60% { transform: translate(12px, -150px); opacity: 0.6; } 100% { transform: translate(-6px, -280px); opacity: 0; } }
+@keyframes fx-rain { 0% { transform: translate(0, 0) rotate(11deg); opacity: 0; } 15%, 80% { opacity: 0.5; } 100% { transform: translate(-84px, 440px) rotate(11deg); opacity: 0; } }
+@keyframes fx-snow { 0% { transform: translate(0, 0); opacity: 0; } 10% { opacity: 0.8; } 50% { transform: translate(18px, 210px); opacity: 0.7; } 100% { transform: translate(-10px, 430px); opacity: 0; } }
+@keyframes fx-twinkle { 0%, 100% { transform: scale(0.4) rotate(0); opacity: 0; } 50% { transform: scale(1.15) rotate(20deg); opacity: 0.85; } }
+
+/* 한 해 리포트를 기다리는 장면(yg-): 열두 달이 둥글게 서고, 살핀 달부터 값이 가운데로 흘러든다 */
+.yg { display: flex; flex-direction: column; gap: 16px; }
+.yg-stage { position: relative; width: min(100%, 320px); aspect-ratio: 1; margin: 0 auto; }
+.yg-sweep {
+  position: absolute; inset: 4%; border-radius: 50%;
+  background: conic-gradient(from 0deg, transparent 0 74%, rgba(245, 198, 106, 0.2) 94%, rgba(255, 226, 163, 0.75) 100%);
+  -webkit-mask-image: radial-gradient(circle, transparent 27%, #000 28%, #000 70%, transparent 71%); mask-image: radial-gradient(circle, transparent 27%, #000 28%, #000 70%, transparent 71%);
+  animation: rz-spin 3.4s linear infinite;
+}
+.yg-dial { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.yg-orbit { fill: none; stroke: rgba(245, 198, 106, 0.22); stroke-width: 1; stroke-dasharray: 2 6; }
+.yg-orbit.is-in { stroke: rgba(255, 255, 255, 0.07); stroke-dasharray: none; }
+.yg-node { transition: opacity 0.5s ease; }
+.yg-node.is-off { opacity: 0; }
+.yg-ring { fill: rgba(9, 11, 14, 0.92); stroke: rgba(255, 255, 255, 0.22); stroke-width: 1; transition: stroke 0.4s ease, stroke-width 0.4s ease; }
+.yg-glyph { font-family: var(--cz-serif); font-size: 17px; font-weight: 700; fill: #8d8f8c; transition: fill 0.4s ease; }
+.yg-node.is-scan .yg-ring { stroke: var(--cz-gold-hi); stroke-width: 2; filter: drop-shadow(0 0 8px var(--cz-gold)); }
+.yg-node.is-scan .yg-glyph { fill: #fff; }
+.yg-node.is-got .yg-ring { stroke: var(--yg-el); }
+.yg-node.is-got .yg-glyph { fill: var(--yg-el); }
+.yg-spoke { stroke: var(--yg-el); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 2 9; opacity: 0; transition: opacity 0.4s ease; }
+.yg-node.is-scan .yg-spoke { opacity: 1; stroke: var(--cz-gold-hi); animation: yg-flow 0.5s linear infinite; }
+.yg-node.is-got .yg-spoke { opacity: 0.4; animation: yg-flow 1.6s linear infinite; }
+.yg.is-writing .yg-node .yg-spoke { opacity: 0.85; animation: yg-flow 0.9s linear infinite; animation-delay: calc(var(--yg-i) * -0.13s); }
+.yg.is-writing .yg-ring { animation: yg-wave 2.4s ease-in-out infinite; animation-delay: calc(var(--yg-i) * 0.2s); }
+.yg-hit { fill: var(--cz-ember); opacity: 0; transition: opacity 0.4s ease; }
+.yg-node.is-scan .yg-hit, .yg-node.is-got .yg-hit { opacity: 1; }
+@keyframes yg-flow { to { stroke-dashoffset: -22; } }
+@keyframes yg-wave { 0%, 100% { stroke-width: 1; } 50% { stroke-width: 2.4; } }
+.yg-core { position: absolute; left: 50%; top: 50%; width: 92px; height: 92px; transform: translate(-50%, -50%); display: grid; place-items: center; border-radius: 50%;
+  background: radial-gradient(circle, rgba(245, 198, 106, 0.2), rgba(6, 8, 12, 0.92) 68%); transition: box-shadow 1s ease; }
+.yg.is-writing .yg-core { box-shadow: 0 0 60px -4px rgba(245, 198, 106, 0.7); }
+.yg-core b { font-family: var(--cz-serif); font-size: 27px; font-weight: 800; letter-spacing: 0.04em; color: var(--cz-gold-hi); text-shadow: 0 0 22px var(--cz-gold); animation: rz-breathe 2.6s ease-in-out infinite; }
+.yg-counts { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--cz-line); border-bottom: 1px solid var(--cz-line); }
+.yg-counts > div { padding: 10px 4px; text-align: center; }
+.yg-counts > div + div { border-left: 1px solid var(--cz-line); }
+.yg-counts dt { font-family: var(--cz-mono); font-size: 10px; letter-spacing: 0.14em; color: var(--cz-mute); }
+.yg-counts dd { font-family: var(--cz-serif); font-size: 24px; font-weight: 800; color: #fff; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.yg-counts small { font-family: var(--cz-mono); font-size: 11px; font-weight: 400; color: #74777a; margin-left: 2px; }
+.yg-log { display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; height: 104px; overflow: hidden; }
+.yg-log li { display: flex; align-items: baseline; gap: 8px; height: 23px; font-size: 12.5px; color: #6c6f72; white-space: nowrap; overflow: hidden; }
+.yg-log li span { flex: none; font-family: var(--cz-mono); font-size: 9.5px; letter-spacing: 0.12em; padding: 1px 5px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.12); }
+.yg-log li b { flex: none; font-family: var(--cz-serif); font-size: 14px; font-weight: 700; }
+.yg-log li em { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.yg-log li.is-new { color: var(--cz-text); animation: yg-in 0.35s ease-out; }
+.yg-log li.is-new span { color: var(--cz-gold); border-color: var(--cz-line); }
+.yg-log li.is-new b { color: var(--cz-gold-hi); }
+.yg-log li.is-new.is-hit em { color: var(--cz-ember); }
+@keyframes yg-in { from { transform: translateY(10px); opacity: 0; } }
+
 @media (max-width: 480px) {
-  .yr-month { grid-template-columns: 1fr; gap: 12px; }
-  .yr-month header { flex-direction: row; align-items: center; flex-wrap: wrap; gap: 10px 14px; }
-  .yr-ganji { font-size: 22px; }
   .yr-strip ol { gap: 2px; }
   .yr-strip a span { font-size: 9.5px; }
   .yr-legend em { margin-left: 0; width: 100%; }
+  .yr-m { padding: 20px 18px 18px; }
+  .yr-m::before { left: 18px; right: 18px; }
+  .yr-m-head { grid-template-columns: auto 1fr; }
+  .yr-tags { grid-column: 1 / -1; justify-content: flex-start; }
+  .yr-ganji { font-size: 34px; }
+  .yr-wm { font-size: 160px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .yr-m { opacity: 1; transform: none; transition: none; }
+  .yr-fx { display: none; }
+  .yg-sweep { display: none; }
+  .yg-spoke, .yg-ring, .yg-core b, .yg-log li.is-new { animation: none !important; }
 }
