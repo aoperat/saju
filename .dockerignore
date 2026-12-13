@@ -3,5 +3,6 @@
 !package.json
 !src/data/passPlans.js
 !server/pass/
+!server/track.js
 !admin/
 admin/Dockerfile
