@@ -1,14 +1,21 @@
 // 유입 측정(화면 쪽). 광고 주소에 붙은 표시값(utm_source 등)을 이 기기에 적어 두고,
 // 방문·명식·풀이·상담이 있었다는 사실만 서버에 알린다. 명식·질문·이름은 보내지 않는다.
+import { AD_LINKS } from "../data/adLinks.js";
+
 const KEY = "saju_src_v1";
 const SENT = "saju_track_sent";
 const KEEP_MS = 30 * 24 * 60 * 60 * 1000;
 const FIELDS = ["source", "medium", "campaign", "content"];
 const VALUE = /^[A-Za-z0-9가-힣_.\-]{1,40}$/;
 
-/** 주소의 ?utm_source=..&utm_medium=..&utm_campaign=..&utm_content=.. 를 읽는다. 표시값이 없으면 null. */
+/**
+ * 주소의 ?utm_source=..&utm_medium=..&utm_campaign=..&utm_content=.. 를 읽는다. 표시값이 없으면 null.
+ * 짧은 주소 ?r=이름(src/data/adLinks.js)이면 그 이름에 정해 둔 표시값을 쓴다.
+ */
 export function sourceFromSearch(search) {
   const q = new URLSearchParams(search ?? "");
+  const short = q.get("r");
+  if (short && Object.hasOwn(AD_LINKS, short)) return { ...AD_LINKS[short] };
   const out = {};
   for (const f of FIELDS) {
     const v = q.get(`utm_${f}`);

@@ -37,6 +37,13 @@ describe("광고 표시값", () => {
     expect(sourceFromSearch("?utm_source=a%20b")).toBeNull();
     expect(sourceFromSearch("")).toBeNull();
   });
+
+  it("짧은 주소 ?r=이름 은 정해 둔 표시값으로 읽는다", () => {
+    expect(sourceFromSearch("?r=da")).toEqual({ source: "daangn", medium: "paid", campaign: "open-special", content: "img-a" });
+    expect(sourceFromSearch("?r=dv").content).toBe("video");
+    expect(sourceFromSearch("?r=없는이름")).toBeNull();
+    expect(sourceFromSearch("?r=constructor")).toBeNull();
+  });
 });
 
 describe("기록", () => {
