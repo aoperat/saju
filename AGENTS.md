@@ -64,6 +64,7 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
 - **`admin/`** 이용권 관리 페이지(Docker `saju-admin`). 운영 서버와 같은 `.data/passes` 를 쓴다. 삭제는 이용권·리포트·주문을 함께 `.data/passes/deleted/` 로 옮긴다(되돌리려면 파일을 제자리로).
 - **`reference/`** 원전 텍스트(위키문헌 전사본, 1926 활자본 판독본)와 OCR. 내용은 `reference/README.md`.
 - **상품 추천** — `components/ProductRecommendation.jsx`. 상품은 `data/sampleProducts.js` 에 직접 넣은 쿠팡 파트너스 목록, 오행 순서는 `utils/recommendationEngine.js`, 문구는 `data/productService.js`.
+- **입자 무대** — `components/motion/Cosmos.jsx`. 화면 가운데쯤에 온 `[data-cosmos]` 구역의 장면으로 별이 모인다. 리포트의 달 카드(`data-cosmos-item="month:병오"`)에서는 `motion/monthScene.js` 의 달 장면(간지 + 열두 달 고리 + 계절의 움직임)으로 바뀐다.
 
 ### 예전 코드(지금 흐름에서 쓰지 않음)
 

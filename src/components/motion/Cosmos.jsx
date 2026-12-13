@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { prefersReducedMotion, ELEMENT_HEX } from "./shared.js";
+import { FLOW_LOOK, flowAt, monthSpec } from "./monthScene.js";
 import "./cosmos.css";
 
 /**
@@ -15,7 +16,11 @@ import "./cosmos.css";
  *   { kind: "pillars", cols: [[{ch,color},{ch,color}] ×4] }
  *   { kind: "elements", items: [{ name, hanja, pct }] }
  *   { kind: "river", nodes: [{ label, sub, element, current }] }
+ *   { kind: "month", ... }  monthScene.js 의 monthSpec 이 만든다
  *   { kind: "stars" }
+ *
+ * 구역 안에 [data-cosmos-group] 이 있으면, 그 자리를 지나는 동안은 안쪽의 [data-cosmos-item="month:병오"] 가운데
+ * 가장 가까운 것을 장면으로 삼는다(달 카드). 이 이름은 scenes 에 없어도 된다.
  */
 
 const FONT = '700 {size}px "Noto Serif KR", "Nanum Myeongjo", "Batang", serif';
@@ -96,6 +101,8 @@ function buildScene(spec, count) {
   let spin = 0; // 회전 속도(rad/s). 0 이면 정면으로 돌아와 멈춘다
   let ringSpin = 0; // 뒤쪽 입자(고리·먼지)만 도는 속도
   let ringFrom = 1; // 전체 중 이 비율부터가 고리·먼지
+  let flow = null; // 계절의 움직임 이름(달 장면)
+  let flowFrom = 1; // 전체 중 이 비율부터가 화면 전체를 흐르는 바람 별
   let fill;
 
   const ring = (radius, rgb, jitter = 0.012) => {
@@ -274,6 +281,52 @@ function buildScene(spec, count) {
       out[4] = (onRing ? 0.9 : nd.rgb[1]) * k;
       out[5] = (onRing ? 0.9 : nd.rgb[2]) * k;
     };
+  } else if (spec.kind === "month") {
+    // 간지는 세로로 세우고, 열두 달 고리에서 그 달의 자리가 밝다(위가 寅月, 시계 방향)
+    const S = 240;
+    const pick = sampleCanvas(S, S, (ctx, s) => {
+      ctx.font = FONT.replace("{size}", Math.round(s * 0.3));
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      spec.pair.forEach((g, r) => {
+        ctx.fillStyle = g.color;
+        ctx.fillText(g.ch, s / 2, s * (r === 0 ? 0.345 : 0.675));
+      });
+    });
+    const nodes = spec.dial.map((d, k) => {
+      const a = -Math.PI / 2 + (k * Math.PI) / 6;
+      return { ...d, x: Math.cos(a), y: Math.sin(a), rgb: hexToRgb(d.color) };
+    });
+    labels = nodes.map((nd, k) => ({ x: nd.x, y: nd.y, title: nd.ch, color: nd.color, dial: true, on: k === spec.at }));
+    const here = nodes[spec.at];
+    flow = spec.fx;
+    flowFrom = 0.66;
+    fill = (i) => {
+      const u = i / count;
+      if (u < 0.44) {
+        if (!pick(out)) dust();
+      } else if (u < 0.5) {
+        ring(1, GOLD_DIM, 0.008);
+      } else if (u < 0.59) {
+        // 열두 달의 자리
+        const nd = nodes[i % nodes.length];
+        ring(0.075, nd.rgb, 0.005);
+        out[0] += nd.x;
+        out[1] += nd.y;
+        for (let k = 3; k < 6; k++) out[k] *= 0.55;
+      } else {
+        // 지금 달의 자리: 밝은 고리와 번지는 빛
+        ring(Math.random() < 0.45 ? 0.11 : 0.12 + Math.abs(gauss()) * 0.14, here.rgb, 0.005);
+        out[0] += here.x;
+        out[1] += here.y;
+      }
+      // 바람 별의 처음 자리(움직임을 줄인 화면에서는 이대로 멈춰 있다)
+      if (u >= flowFrom) {
+        dust(2.1);
+        const k = 0.3 + Math.random() * 0.4;
+        FLOW_LOOK[flow].rgb.forEach((v, n) => (out[3 + n] = v * k));
+      }
+    };
   } else {
     spin = 0.05;
     fill = () => dust(2.1);
@@ -288,7 +341,7 @@ function buildScene(spec, count) {
     col[i * 3 + 1] = out[4];
     col[i * 3 + 2] = out[5];
   }
-  return { n, col, labels, spin, ringSpin, ringFrom };
+  return { n, col, labels, spin, ringSpin, ringFrom, flow, flowFrom };
 }
 
 const makeSprite = (THREE) => {
@@ -316,10 +369,7 @@ const stageBox = () => {
   return { cx: vw / 2, cy: vh * 0.4, r: Math.min(vw * 0.46, vh * 0.3), wide: false };
 };
 
-const activeSceneName = (fallback) => {
-  const els = document.querySelectorAll("[data-cosmos]");
-  if (els.length === 0) return fallback;
-  const line = window.innerHeight * 0.48;
+const nearestTo = (line, els) => {
   let best = null;
   let bestDist = Infinity;
   for (const el of els) {
@@ -331,11 +381,23 @@ const activeSceneName = (fallback) => {
       best = el;
     }
   }
-  return best ? best.getAttribute("data-cosmos") : fallback;
+  return best;
+};
+
+const activeSceneName = (fallback) => {
+  const line = window.innerHeight * 0.48;
+  for (const group of document.querySelectorAll("[data-cosmos-group]")) {
+    const r = group.getBoundingClientRect();
+    if (line < r.top || line > r.bottom) continue;
+    const item = nearestTo(line, group.querySelectorAll("[data-cosmos-item]"));
+    if (item) return item.getAttribute("data-cosmos-item");
+  }
+  return nearestTo(line, document.querySelectorAll("[data-cosmos]"))?.getAttribute("data-cosmos") ?? fallback;
 };
 
 const Cosmos = ({ scenes, fallback }) => {
   const hostRef = useRef(null);
+  const labelsRef = useRef(null);
   const apiRef = useRef(null);
   const propsRef = useRef({ scenes, fallback });
   const [overlay, setOverlay] = useState({ key: "", labels: [], box: null });
@@ -438,6 +500,8 @@ const Cosmos = ({ scenes, fallback }) => {
         let box = stageBox();
         const eased = { cx: 0, cy: 0, r: 1, ready: false };
         let angle = 0;
+        let sceneAt = 0; // 지금 장면이 시작한 때(초)
+        const flowOut = new Float32Array(3);
 
         const resize = () => {
           vw = window.innerWidth;
@@ -448,11 +512,18 @@ const Cosmos = ({ scenes, fallback }) => {
           wpp = (2 * halfH) / vh;
           box = stageBox();
           if (target) setOverlay((o) => ({ ...o, box }));
+          // 크기가 바뀌면 캔버스가 지워진다. 움직임을 줄인 화면은 다시 그려 줄 프레임이 없으니 여기서 그린다
+          if (reduce && target) {
+            eased.ready = false;
+            renderStatic();
+          }
         };
 
         const setScene = (name, spec, instant) => {
           target = buildScene(spec, COUNT);
-          setOverlay({ key: name + Date.now(), labels: target.labels, box });
+          sceneAt = performance.now() / 1000;
+          // 달에서 달로 넘어갈 때는 열두 달 이름표를 그대로 두고 밝은 자리만 옮긴다
+          setOverlay({ key: spec.kind === "month" ? "month" : name + Date.now(), labels: target.labels, box });
           if (!instant) {
             for (let j = 0; j < COUNT * 3; j++) vel[j] += (Math.random() - 0.5) * 0.22;
           }
@@ -461,8 +532,9 @@ const Cosmos = ({ scenes, fallback }) => {
         const sync = () => {
           const { scenes: sc, fallback: fb } = propsRef.current;
           let name = activeSceneName(fb);
-          if (!sc[name]) name = fb;
-          const spec = sc[name] || { kind: "stars" };
+          const month = monthSpec(name);
+          if (!month && !sc[name]) name = fb;
+          const spec = month || sc[name] || { kind: "stars" };
           const key = name + JSON.stringify(spec);
           if (key === currentKey) return;
           const first = currentKey === "";
@@ -480,6 +552,10 @@ const Cosmos = ({ scenes, fallback }) => {
           my = e.clientY / vh - 0.5;
           px = e.clientX;
           py = e.clientY;
+        };
+        // 손가락을 떼면 별이 피해 다닐 자리도 없앤다
+        const onPointerEnd = (e) => {
+          if (e.pointerType !== "mouse") px = py = -9999;
         };
         let scrollY = window.scrollY;
         let scrollKick = 0;
@@ -555,7 +631,8 @@ const Cosmos = ({ scenes, fallback }) => {
 
           const tn = target.n;
           const tc = target.col;
-          for (let i = 0; i < COUNT; i++) {
+          const flowStart = target.flow ? Math.floor(COUNT * target.flowFrom) : COUNT;
+          for (let i = 0; i < flowStart; i++) {
             const j = i * 3;
             if (i === ringStart) {
               cos = rc;
@@ -595,6 +672,43 @@ const Cosmos = ({ scenes, fallback }) => {
             drawn[j + 1] = cur[j + 1] + Math.cos(t * 1.0 + ph * 1.7) * 0.012;
             drawn[j + 2] = cur[j + 2];
           }
+
+          // 바람 별: 계절의 움직임으로 화면 전체를 흐른다. 장면이 바뀐 직후에는 있던 자리에서 천천히 따라붙는다
+          if (flowStart < COUNT) {
+            const age = t - sceneAt;
+            const view = { W: (vw / 2) * wpp, H: halfH, cx: bx, cy: by, R };
+            const { rgb } = FLOW_LOOK[target.flow];
+            const join = age < 1.6 ? 0.03 + 0.5 * Math.pow(Math.max(0, age) / 1.6, 3) : 1;
+            const follow = join === 1 ? 1 : 1 - Math.pow(1 - join, step);
+            const lift = scrollY * 0.0022;
+            const cl = Math.min(1, 0.16 * step);
+            for (let i = flowStart; i < COUNT; i++) {
+              const j = i * 3;
+              flowAt(target.flow, i - flowStart, t, age, view, lift, flowOut);
+              const dx = flowOut[0] - cur[j];
+              let dy = flowOut[1] - cur[j + 1];
+              // 따라붙는 동안 자리가 반대쪽 끝으로 넘어가면, 되짚어 날아가지 않고 함께 넘어간다
+              if (follow < 1 && Math.abs(dy) > halfH + 0.4) {
+                cur[j + 1] += Math.sign(dy) * 2 * (halfH + 0.4);
+                dy = flowOut[1] - cur[j + 1];
+                colors[j] = colors[j + 1] = colors[j + 2] = 0;
+              }
+              // 화면 끝에서 반대쪽으로 넘어간 별은 어둡게 다시 나타난다
+              if (follow === 1 && Math.abs(dy) + Math.abs(dx) > 2.5) colors[j] = colors[j + 1] = colors[j + 2] = 0;
+              cur[j] += dx * follow;
+              cur[j + 1] += dy * follow;
+              cur[j + 2] += -cur[j + 2] * follow;
+              vel[j] = vel[j + 1] = vel[j + 2] = 0;
+              for (let c = 0; c < 3; c++) colors[j + c] += (rgb[c] * flowOut[2] - colors[j + c]) * cl;
+              const ox = cur[j] - cxw;
+              const oy = cur[j + 1] - cyw;
+              const d = Math.hypot(ox, oy);
+              const push = d < repel && d > 0.001 ? ((repel - d) * 0.45) / d : 0;
+              drawn[j] = cur[j] + ox * push;
+              drawn[j + 1] = cur[j + 1] + oy * push;
+              drawn[j + 2] = cur[j + 2];
+            }
+          }
           geometry.attributes.position.needsUpdate = true;
           geometry.attributes.color.needsUpdate = true;
 
@@ -606,6 +720,12 @@ const Cosmos = ({ scenes, fallback }) => {
           camera.position.x += (mx * 0.5 - camera.position.x) * 0.04 * step;
           camera.position.y += (-my * 0.35 - camera.position.y) * 0.04 * step;
           camera.lookAt(camera.position.x * 0.6, camera.position.y * 0.6, 0);
+          // 이름표도 마우스 시차를 따라간다(형상과 어긋나지 않게)
+          if (labelsRef.current) {
+            const dx = (-0.6 * camera.position.x) / wpp;
+            const dy = (0.6 * camera.position.y) / wpp;
+            labelsRef.current.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+          }
           renderer.render(scene, camera);
         };
 
@@ -614,6 +734,8 @@ const Cosmos = ({ scenes, fallback }) => {
         window.addEventListener("resize", resize);
         window.addEventListener("scroll", onScroll, { passive: true });
         window.addEventListener("pointermove", onPointer, { passive: true });
+        window.addEventListener("pointerup", onPointerEnd, { passive: true });
+        window.addEventListener("pointercancel", onPointerEnd, { passive: true });
         // 글자 모양은 서체가 준비된 뒤 한 번 더 뽑는다
         document.fonts
           ?.load('700 80px "Noto Serif KR"', "甲乙丙丁戊己庚辛壬癸子丑寅卯辰巳午未申酉戌亥")
@@ -636,6 +758,8 @@ const Cosmos = ({ scenes, fallback }) => {
           window.removeEventListener("resize", resize);
           window.removeEventListener("scroll", onScroll);
           window.removeEventListener("pointermove", onPointer);
+          window.removeEventListener("pointerup", onPointerEnd);
+          window.removeEventListener("pointercancel", onPointerEnd);
           apiRef.current = null;
           geometry.dispose();
           starGeo.dispose();
@@ -680,11 +804,11 @@ const Cosmos = ({ scenes, fallback }) => {
       <div className="cz-glow" />
       <div ref={hostRef} className="cz-canvas" />
       {box?.wide && (
-        <div className="cz-labels" key={key}>
+        <div className="cz-labels" key={key} ref={labelsRef}>
           {labels.map((l, i) => (
             <div
               key={i}
-              className={`cz-label ${l.side === "left" ? "is-left" : l.side === "right" ? "is-right" : ""} ${l.strong ? "is-strong" : ""}`}
+              className={`cz-label ${l.side === "left" ? "is-left" : l.side === "right" ? "is-right" : ""} ${l.strong ? "is-strong" : ""} ${l.dial ? "is-dial" : ""} ${l.on ? "is-on" : ""}`}
               style={{
                 left: box.cx + l.x * box.r,
                 top: box.cy + l.y * box.r,
@@ -693,7 +817,7 @@ const Cosmos = ({ scenes, fallback }) => {
               }}
             >
               <b>{l.title}</b>
-              <span>{l.sub}</span>
+              {l.sub && <span>{l.sub}</span>}
             </div>
           ))}
         </div>

@@ -10,6 +10,7 @@ import { Cited, SourceList } from "./Reading.jsx";
 import BuyBox from "./BuyBox.jsx";
 import YearGather, { GATHER_STEPS as STEPS } from "./YearGather.jsx";
 import { ELEMENT_HEX } from "./motion/shared.js";
+import { BRANCH_EL, BRANCH_HANJA, MONTH_FACE, STEM_EL, STEM_HANJA } from "./motion/monthScene.js";
 import "./motion/cosmos.css";
 import "./pass.css";
 
@@ -18,8 +19,6 @@ import "./pass.css";
 // 리포트 코드(이 기기에 따로 저장)가 있어야 펼친다. 개발용 미리보기(REPORT_PREVIEW=1)는 코드 없이 펼친다.
 const plan = PASS_PLANS[REPORT_PASS_PLAN];
 
-const STEM_HANJA = { 갑: "甲", 을: "乙", 병: "丙", 정: "丁", 무: "戊", 기: "己", 경: "庚", 신: "辛", 임: "壬", 계: "癸" };
-const BRANCH_HANJA = { 자: "子", 축: "丑", 인: "寅", 묘: "卯", 진: "辰", 사: "巳", 오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥" };
 const hanja = (g) => STEM_HANJA[g.stem] + BRANCH_HANJA[g.branch];
 const TONE_CLASS = { 순조: "is-good", 보통: "is-even", 주의: "is-care" };
 
@@ -29,24 +28,6 @@ const RULES = [
   ["三", "달의 풀이가 어디에 기대는지 밝힙니다", "달을 그 달의 글자와 계절로 읽는 것은 청나라 초 책 《명리약언》의 원리입니다. 옛 책이 달마다의 풀이를 적어 둔 것은 아니어서, 그 원리로 새로 읽습니다."],
 ];
 
-// 달마다의 얼굴: 지지가 정하는 계절과 그 달을 여는 절기, 그리고 카드에 흐르는 무늬(fx).
-// 계절·절기는 달력의 사실이고 풀이가 아니다. 무늬는 꾸밈일 뿐 좋고 나쁨을 뜻하지 않는다.
-const MONTH_FACE = {
-  인: { season: "초봄", term: "立春", fx: "sprout", n: 9 },
-  묘: { season: "봄 한가운데", term: "驚蟄", fx: "petal", n: 9 },
-  진: { season: "늦봄", term: "淸明", fx: "mist", n: 4 },
-  사: { season: "초여름", term: "立夏", fx: "heat", n: 10 },
-  오: { season: "한여름", term: "芒種", fx: "sun", n: 9 },
-  미: { season: "늦여름", term: "小暑", fx: "firefly", n: 9 },
-  신: { season: "초가을", term: "立秋", fx: "glint", n: 5 },
-  유: { season: "가을 한가운데", term: "白露", fx: "leaf", n: 8 },
-  술: { season: "늦가을", term: "寒露", fx: "ember", n: 10 },
-  해: { season: "초겨울", term: "立冬", fx: "rain", n: 12 },
-  자: { season: "한겨울", term: "大雪", fx: "snow", n: 12 },
-  축: { season: "늦겨울", term: "小寒", fx: "frost", n: 9 },
-};
-const STEM_EL = { 갑: "목", 을: "목", 병: "화", 정: "화", 무: "토", 기: "토", 경: "금", 신: "금", 임: "수", 계: "수" };
-const BRANCH_EL = { 자: "수", 축: "토", 인: "목", 묘: "목", 진: "토", 사: "화", 오: "화", 미: "토", 신: "금", 유: "금", 술: "토", 해: "수" };
 // 무늬 조각의 자리·빠르기: 달과 조각 번호로 정해 다시 그려도 같은 자리에 놓인다
 const scatter = (seed, k) => {
   const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
@@ -167,6 +148,7 @@ const Month = ({ month, item, sources, isNow, count }) => {
     <article
       ref={ref}
       id={`yr-month-${month.index}`}
+      data-cosmos-item={`month:${month.stem}${month.branch}`}
       className={`yr-m scroll-mt-20 ${TONE_CLASS[item.tone]}${isNow ? " is-now" : ""}${view.live ? " is-live" : ""}${view.seen ? " is-seen" : ""}`}
       style={style}
     >
@@ -560,7 +542,8 @@ export default function YearReport({ chart }) {
         <Strip months={flow.months} tones={tones} nowIndex={nowIndex} />
       </div>
 
-      <div className="yr-months">
+      {/* 달 카드를 넘기는 동안 뒤의 입자 무대(Cosmos)가 보고 있는 달의 장면으로 바뀐다 */}
+      <div className="yr-months" data-cosmos-group>
         {flow.months.map((m) => (
           <Month key={m.index} month={m} item={items[m.index]} sources={report.sources} isNow={m.index === nowIndex} count={flow.months.length} />
         ))}
