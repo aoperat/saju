@@ -363,7 +363,7 @@ $("issue-form").addEventListener("submit", async (ev) => {
     price: Number($("issue-price").value),
     note: $("issue-note").value,
   };
-  const what = isReport(body.plan) ? `리포트 하나 · 만든 날부터 ${body.days}일 다시 열기` : `질문 ${body.questions}개 · ${body.days}일`;
+  const what = isReport(body.plan) ? `리포트 하나 · 만든 날부터 ${body.days}일 또는 그 해 끝(늦은 날)까지 다시 열기` : `질문 ${body.questions}개 · ${body.days}일`;
   if (!window.confirm(`${planName(body.plan)} · ${what} · ${won(body.price)} 이용권을 발급할까요?`)) return;
   if (btn) btn.disabled = true;
   try {
