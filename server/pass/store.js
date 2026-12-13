@@ -184,7 +184,7 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
      * @returns {"bound"|"same"|"other_chart"|"revoked"|"expired"|"used_up"|"unknown"}
      *   bound: 이번에 묶었다 · same: 이미 같은 명식에 묶여 있다 · 그 밖: 묶지 못한 까닭
      */
-    bindReport(input, { chartKey, year }) {
+    bindReport(input, { chartKey, year, until }) {
       const pass = this.get(input);
       if (!pass || planKind(pass.plan) !== "report") return "unknown";
       if (pass.revokedAt) return "revoked";
@@ -192,6 +192,11 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
       const state = stateOf(pass);
       if (state !== "ok") return state;
       markUsed(pass);
+      // 다시 열 수 있는 기한: 만든 날부터 정해진 날 수, 또는 리포트가 다루는 해의 마지막 날(다음 입춘 전날) 중 늦은 날
+      if (typeof until === "string" && /^\d{4}-\d{2}-\d{2}$/.test(until)) {
+        const yearEnd = endOfKstDay(Date.parse(`${until}T00:00:00+09:00`));
+        if (Number.isFinite(yearEnd) && yearEnd > Date.parse(pass.expiresAt)) pass.expiresAt = new Date(yearEnd).toISOString();
+      }
       pass.reportFor = chartKey;
       pass.reportYear = year;
       write(pass);

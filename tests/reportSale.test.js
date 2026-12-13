@@ -583,3 +583,26 @@ describe("발급 도구", () => {
     expect(out.stdout).toContain("신년운세 리포트");
   });
 });
+
+describe("리포트를 다시 열 수 있는 기한", () => {
+  it("12월에 만든 다음 해 리포트는 그 해가 끝나는 날(다음 입춘 전날)까지 다시 열 수 있다", async () => {
+    clock = Date.parse("2026-12-13T03:00:00Z");
+    const { gate, store } = makeGate();
+    const code = store.issue({ plan: "report" }).code;
+    expect((await gate.handle("k", request(ME, 2027), code)).status).toBe(200);
+    // 2028-02-03 한국 시각 24:00 직전 — 만든 날부터 365일(2027-12-13)보다 늦다
+    expect(store.get(code).expiresAt).toBe("2028-02-03T14:59:59.999Z");
+    clock = Date.parse("2028-01-20T03:00:00Z");
+    const again = await gate.handle("k", request(ME, 2027), code);
+    expect(again.status).toBe(200);
+    expect(again.body.year).toBe(2027);
+  });
+
+  it("해가 한창일 때 만들면 만든 날부터 365일이 더 늦어 그날까지다", async () => {
+    clock = Date.parse("2027-06-01T03:00:00Z");
+    const { gate, store } = makeGate();
+    const code = store.issue({ plan: "report" }).code;
+    expect((await gate.handle("k", request(ME, 2027), code)).status).toBe(200);
+    expect(store.get(code).expiresAt).toBe("2028-05-31T14:59:59.999Z");
+  });
+});

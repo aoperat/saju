@@ -131,7 +131,7 @@ try {
     };
     for (let i = 0; i < count; i++) {
       const p = store.issue(opts);
-      const what = isReport(p) ? `리포트 하나 · 만든 날부터 ${p.days}일 다시 열기` : `질문 ${p.questions}개 · 처음 쓴 날부터 ${p.days}일`;
+      const what = isReport(p) ? `리포트 하나 · 만든 날부터 ${p.days}일 또는 그 해 끝(늦은 날)까지 다시 열기` : `질문 ${p.questions}개 · 처음 쓴 날부터 ${p.days}일`;
       console.log(`${p.code}   ${planName(p.plan)} · ${what} · 받은 돈 ${formatWon(p.price)}${p.note ? ` · ${p.note}` : ""}`);
     }
     console.log(`\n저장 폴더: ${dir}`);
