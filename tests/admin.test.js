@@ -219,6 +219,113 @@ describe("관리 페이지 일", () => {
   });
 });
 
+describe("기록 삭제(시험 자료 치우기)", () => {
+  let cookie;
+  beforeEach(() => {
+    cookie = signIn();
+  });
+  const post = (pathname, body) => call("POST", pathname, body, { cookie });
+  const state = () => call("GET", "/api/state", null, { cookie }).body;
+  const has = (...p) => fs.existsSync(path.join(dir, ...p));
+  const paidOrder = (plan = "basic") => {
+    const { order } = orders.create({ depositor: "시험", plan });
+    return { ...orders.confirm(order.id), key: order.key };
+  };
+
+  it("이용권을 지우면 주문·리포트까지 함께 빠지고, 매출에서도 빠지고, deleted 폴더에 남는다", () => {
+    const o = paidOrder("report");
+    passes.saveReport(o.passCode, { year: 2027 });
+    expect(state().sales.today.count).toBe(1);
+    expect(post("/api/passes/delete", { code: o.passCode }).status).toBe(200);
+    expect(passes.get(o.passCode)).toBeNull();
+    expect(passes.savedReport(o.passCode)).toBeNull();
+    expect(orders.look(o.id, o.key)).toBeNull();
+    const s = state();
+    expect([s.passCount, s.paid.length, s.sales.today.count, s.broken.length]).toEqual([0, 0, 0, 0]);
+    expect(has("deleted", `${o.passCode}.json`)).toBe(true);
+    expect(has("deleted", "reports", `${o.passCode}.json`)).toBe(true);
+    expect(has("deleted", "orders", `${o.id}.json`)).toBe(true);
+  });
+
+  it("발급한 주문을 지워도 그 이용권이 함께 빠지고, 다른 손님 것은 그대로다", () => {
+    const o = paidOrder();
+    const other = paidOrder();
+    expect(post("/api/orders/delete", { id: o.id }).status).toBe(200);
+    expect(passes.get(o.passCode)).toBeNull();
+    expect(passes.get(other.passCode)).not.toBeNull();
+    expect(state().paid.map((x) => x.id)).toEqual([other.id]);
+  });
+
+  it("주문 없이 직접 발급한 이용권도 지운다", () => {
+    const p = passes.issue({ price: 0 });
+    expect(post("/api/passes/delete", { code: p.code }).status).toBe(200);
+    expect(passes.list()).toHaveLength(0);
+  });
+
+  it("입금을 기다리는 주문은 지우지 않고, 취소한 뒤에는 지운다", () => {
+    const { order } = orders.create({ depositor: "시험" });
+    expect(post("/api/orders/delete", { id: order.id }).status).toBe(409);
+    expect(state().waiting).toHaveLength(1);
+    post("/api/orders/cancel", { id: order.id });
+    expect(state().canceled.map((x) => x.id)).toEqual([order.id]);
+    expect(state().canceled[0].key).toBeUndefined();
+    expect(post("/api/orders/delete", { id: order.id }).status).toBe(200);
+    expect(state().canceled).toHaveLength(0);
+  });
+
+  it("리포트를 만드는 중이면 이용권도 주문도 지우지 않는다", () => {
+    const o = paidOrder("report");
+    const release = passes.lockReport(o.passCode);
+    expect(post("/api/passes/delete", { code: o.passCode }).status).toBe(409);
+    expect(passes.get(o.passCode)).not.toBeNull();
+    expect(orders.look(o.id, o.key)?.status).toBe("paid");
+    release();
+    expect(post("/api/passes/delete", { code: o.passCode }).status).toBe(200);
+  });
+
+  it("없는 것·모양이 틀린 것은 거절하고, 로그인하지 않으면 지우지 못한다", () => {
+    const p = passes.issue({ price: 0 });
+    expect(call("POST", "/api/passes/delete", { code: p.code }).status).toBe(401);
+    expect(passes.get(p.code)).not.toBeNull();
+    expect(post("/api/passes/delete", { code: "../x" }).status).toBe(400);
+    expect(post("/api/passes/delete", { code: "SAJU-AAAAA-AAAAA" }).status).toBe(404);
+    expect(post("/api/orders/delete", { id: "../x" }).status).toBe(400);
+    expect(post("/api/orders/delete", { id: "AAAAAA" }).status).toBe(409);
+  });
+
+  it("중간에 실패하면 이용권이 목록에 남아, 다시 눌러 마저 지울 수 있다", () => {
+    const o = paidOrder("report");
+    passes.saveReport(o.passCode, { year: 2027 });
+    // 리포트를 옮길 자리에 폴더가 있으면 옮기지 못한다
+    const block = path.join(dir, "deleted", "reports", `${o.passCode}.json`);
+    fs.mkdirSync(path.join(block, "x"), { recursive: true });
+    expect(() => post("/api/passes/delete", { code: o.passCode })).toThrow();
+    expect(state().passes.map((p) => p.code)).toEqual([o.passCode]);
+    fs.rmSync(block, { recursive: true });
+    expect(post("/api/passes/delete", { code: o.passCode }).status).toBe(200);
+    expect([passes.get(o.passCode), passes.savedReport(o.passCode), orders.look(o.id, o.key)]).toEqual([null, null, null]);
+  });
+
+  it("이용권 파일이 깨졌어도 주문을 지우면 함께 치운다", () => {
+    const o = paidOrder();
+    fs.writeFileSync(path.join(dir, `${o.passCode}.json`), "");
+    expect(state().broken).toHaveLength(1);
+    expect(post("/api/orders/delete", { id: o.id }).status).toBe(200);
+    expect(state().broken).toHaveLength(0);
+  });
+
+  it("지운 직후 운영 서버가 옛 값을 다시 쓰면 한 번 더 지운다", () => {
+    const p = passes.issue({ price: 0 });
+    const file = path.join(dir, `${p.code}.json`);
+    const old = fs.readFileSync(file, "utf8");
+    let waits = 0;
+    app = createAdminApp({ orders, passes, password: PASSWORD, now: () => clock, wait: () => waits++ === 0 && fs.writeFileSync(file, old) });
+    cookie = signIn();
+    expect(post("/api/passes/delete", { code: p.code }).status).toBe(200);
+    expect(passes.get(p.code)).toBeNull();
+  });
+});
+
 describe("운영 서버와 엇갈린 쓰기", () => {
   it("중지가 운영 서버의 쓰기에 덮이면 다시 중지한다(환불한 이용권이 계속 쓰이지 않게)", () => {
     const code = passes.issue({}).code;

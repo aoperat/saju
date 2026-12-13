@@ -28,8 +28,8 @@ if (!storeReady()) {
   console.error(`이용권 폴더(${dir})에 orders 폴더가 없습니다. 운영 서버의 PASS_STORE_DIR 을 붙였는지 확인해 주세요.`);
   process.exit(1);
 }
-const passes = createPassStore(dir);
 // 컨테이너의 시계는 Windows 와 어긋날 수 있다. 운영 서버가 잡은 잠금을 멈춘 것으로 잘못 보고 치우지 않게 길게 잡는다.
+const passes = createPassStore(dir, { reportLockStaleMs: 10 * 60_000 });
 const orders = createOrderStore(dir, { passes, staleLockMs: 10 * 60_000 });
 const hosts = (env.ADMIN_HOSTS ? env.ADMIN_HOSTS.split(",") : DEFAULT_ADMIN_HOSTS).map((s) => s.trim()).filter(Boolean);
 let app;

@@ -4,10 +4,12 @@
 //   GET  /api/state                               주문·맞추지 못한 입금·이용권·매출·유입(광고 표시값별 방문~입금)
 //   POST /api/orders/confirm       {id}           입금을 확인했다 → 이용권 발급
 //   POST /api/orders/cancel        {id}           입금 전 주문 취소
+//   POST /api/orders/delete        {id}           끝난 주문(발급·취소)을 붙은 이용권과 함께 삭제(시험 자료 치우기. 파일은 deleted/ 로 옮긴다)
 //   POST /api/unmatched/settle     {id}           맞추지 못한 입금을 처리했다고 표시
 //   POST /api/passes/issue         {plan?, questions, days, price, note}  직접 발급(plan 은 basic(기본) 또는 report)
 //   POST /api/passes/extend        {code, days}
 //   POST /api/passes/revoke        {code}
+//   POST /api/passes/delete        {code}         이용권을 리포트·주문과 함께 삭제
 // 지키는 것
 // - 비밀번호(ADMIN_PASSWORD)가 맞아야 쿠키를 준다. 틀린 비밀번호는 15분에 10번까지만 받는다.
 // - 정해 둔 주소(ADMIN_HOSTS)로 들어온 요청만 받는다(남의 도메인을 이 PC 로 돌려 붙이는 공격을 막는다).
@@ -118,6 +120,7 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
         .filter((o) => o.state === "paid")
         .sort((a, b) => String(b.paidAt ?? "").localeCompare(String(a.paidAt ?? "")))
         .slice(0, 30),
+      canceled: all.filter((o) => o.state === "canceled").slice(0, 30),
       unmatched: orders.unmatched().slice(0, 100),
       passes: plist.slice(0, 300),
       passCount: plist.length,
@@ -150,6 +153,22 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
     return null;
   };
 
+  const DELETE_BUSY = "지금 다른 쪽에서 쓰는 중입니다(리포트를 만드는 중일 수 있습니다). 잠시 뒤에 다시 눌러 주세요.";
+  /** 지운 이용권을 운영 서버가 같은 순간에 다시 써 놓았으면 한 번 더 지운다. 끝내 남아 있으면 false. */
+  const gone = (code) => {
+    for (let i = 0; i < 4; i++) {
+      wait(150);
+      if (!passes.get(code)) return true;
+      passes.remove(code);
+    }
+    return !passes.get(code);
+  };
+  const removeOrder = (id) => {
+    const o = orders.remove(id);
+    if (!o) return err(409, "not_deleted", "삭제하지 못했습니다. 이미 지웠거나 입금을 기다리는 주문입니다(기다리는 주문은 먼저 취소해 주세요).");
+    return o === "busy" || (o.passCode && !gone(o.passCode)) ? err(409, "busy", DELETE_BUSY) : {};
+  };
+
   /** 바꾸는 요청들. 돌려주는 값이 err(...)면 그대로, 아니면 ok 로 감싼다. */
   const actions = {
     "/api/orders/confirm": (b) => {
@@ -161,6 +180,10 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
       if (typeof b.id !== "string" || !ORDER_ID_PATTERN.test(b.id)) return err(400, "bad_id", "주문번호가 올바르지 않습니다.");
       const o = orders.drop(b.id);
       return o ? { order: strip(o) } : err(409, "not_canceled", "취소하지 못했습니다. 이미 발급됐거나 취소된 주문입니다.");
+    },
+    "/api/orders/delete": (b) => {
+      if (typeof b.id !== "string" || !ORDER_ID_PATTERN.test(b.id)) return err(400, "bad_id", "주문번호가 올바르지 않습니다.");
+      return removeOrder(b.id);
     },
     "/api/unmatched/settle": (b) => (orders.settle(b.id) ? {} : err(404, "no_record", "기록을 찾지 못했습니다.")),
     "/api/passes/issue": (b) => {
@@ -201,6 +224,15 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
       if (!passes.get(code)) return err(404, "no_pass", "없는 코드입니다.");
       const p = settled(() => passes.revoke(code), (x) => !!x.revokedAt);
       return p ? { pass: p } : err(409, "not_saved", "운영 서버가 같은 이용권을 쓰는 중이라 중지를 확인하지 못했습니다. 다시 눌러 주세요.");
+    },
+    "/api/passes/delete": (b) => {
+      const code = codeOf(b.code);
+      if (!code) return err(400, "bad_code", "코드가 올바르지 않습니다.");
+      if (!passes.get(code)) return err(404, "no_pass", "없는 코드입니다.");
+      // 주문이 남으면 유입 표의 신청·입금에 계속 잡히므로 함께 지운다
+      const order = orders.list().find((o) => o.passCode === code && o.status === "paid");
+      if (order) return removeOrder(order.id);
+      return passes.remove(code) === "busy" || !gone(code) ? err(409, "busy", DELETE_BUSY) : {};
     },
   };
 

@@ -56,6 +56,21 @@ export function writeJsonAtomic(file, data) {
   }
 }
 
+/** 파일을 지우지 않고 다른 자리로 옮긴다(잘못 지웠을 때 되돌릴 수 있게). 없는 파일이면 false. */
+export function moveFile(from, to) {
+  if (!fs.existsSync(from)) return false;
+  fs.mkdirSync(path.dirname(to), { recursive: true });
+  for (let i = 0; ; i++) {
+    try {
+      fs.renameSync(from, to);
+      return true;
+    } catch (e) {
+      if (i >= 4 || !["EPERM", "EBUSY", "EACCES"].includes(e.code)) throw e;
+      pause(20);
+    }
+  }
+}
+
 function newCode() {
   const part = () => Array.from({ length: 5 }, () => PASS_CODE_ALPHABET[randomInt(PASS_CODE_ALPHABET.length)]).join("");
   return `SAJU-${part()}-${part()}`;
@@ -63,9 +78,10 @@ function newCode() {
 
 /**
  * @param {string} dir 이용권 파일을 둘 폴더
- * @param {{now?: () => number}} [opts]
+ * @param {{now?: () => number, reportLockStaleMs?: number}} [opts]
+ *   reportLockStaleMs: 이보다 오래된 리포트 잠금은 치운다. 시계가 어긋날 수 있는 곳(Docker 컨테이너)에서는 길게 잡는다.
  */
-export function createPassStore(dir, { now = () => Date.now() } = {}) {
+export function createPassStore(dir, { now = () => Date.now(), reportLockStaleMs = REPORT_LOCK_STALE_MS } = {}) {
   const root = path.resolve(dir);
   const fileOf = (code) => path.join(root, `${code}.json`);
   // 리포트 이용권으로 만든 리포트(코드마다 하나). 손님이 언제든 다시 열어 본다.
@@ -234,7 +250,7 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
           if (e.code !== "EEXIST") throw e;
           // 잠금 파일의 나이는 파일 시각과 같은 시계(실제 시각)로 잰다
           const age = Date.now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
-          if (age <= REPORT_LOCK_STALE_MS) return null;
+          if (age <= reportLockStaleMs) return null;
           fs.rmSync(lock, { force: true });
         }
       }
@@ -284,6 +300,28 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
         write(pass);
       }
       return pass;
+    },
+
+    /**
+     * 운영자용: 이용권과 그 리포트를 목록에서 뺀다(시험 자료 치우기). 파일은 deleted/ 로 옮겨 둔다.
+     * 주문에 붙은 이용권은 주문 저장소의 remove 로 함께 지운다.
+     * 이용권 파일을 맨 나중에 옮긴다. 중간에 실패하면 이용권이 목록에 남아 있어 다시 지울 수 있다.
+     * 내용을 읽지 못하는(깨진) 파일도 옮긴다.
+     * @param {() => void} [before] 이용권보다 먼저 치울 것(붙은 주문)
+     * @returns {boolean|"busy"} busy 는 지금 리포트를 만드는 중이라는 뜻이다(아무것도 옮기지 않았다). 이용권 파일이 없었으면 false.
+     */
+    remove(input, before) {
+      const code = normalizePassCode(input);
+      if (!code) return false;
+      const release = this.lockReport(code);
+      if (!release) return "busy";
+      try {
+        before?.();
+        moveFile(reportOf(code), path.join(root, "deleted", "reports", `${code}.json`));
+        return moveFile(fileOf(code), path.join(root, "deleted", `${code}.json`));
+      } finally {
+        release();
+      }
     },
 
     /** 운영자용: 전체 목록(최근 발급 순) */

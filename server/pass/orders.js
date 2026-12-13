@@ -12,7 +12,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
 import { PASS_PLANS, DEFAULT_PASS_PLAN, PASS_CODE_ALPHABET } from "../../src/data/passPlans.js";
-import { writeJsonAtomic, pause } from "./store.js";
+import { writeJsonAtomic, moveFile, pause } from "./store.js";
 import { readDepositNotice } from "./notice.js";
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -300,6 +300,28 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
       if (!o || o.status !== "waiting") return null;
       const out = stop(o.id);
       return out !== BUSY && out?.status === "canceled" ? out : null;
+    },
+
+    /**
+     * 운영자용: 끝난 주문(발급·취소)을 붙은 이용권과 함께 목록에서 뺀다(시험 자료 치우기). 파일은 deleted/ 로 옮겨 둔다.
+     * 기다리는 주문은 지우지 않는다(먼저 취소한다).
+     * @returns {object|null|"busy"} 지운 주문. 없거나 기다리는 주문이면 null, 다른 쪽이 다루는 중이면 busy.
+     */
+    remove(id) {
+      if (!read(id)) return null;
+      const out = withLock(id, () => {
+        const o = read(id);
+        if (!o || o.status === "waiting") return null;
+        const to = path.join(base, "deleted", "orders", `${id}.json`);
+        const moveOrder = () => {
+          moveFile(path.join(openRoot, `${id}.json`), to); // 옮기다 멈춰 남은 옛 사본이 있으면 먼저. 끝난 기록이 그 위에 남는다
+          moveFile(path.join(doneRoot, `${id}.json`), to);
+        };
+        if (!o.passCode) moveOrder();
+        else if (passes.remove(o.passCode, moveOrder) === "busy") return BUSY;
+        return o;
+      });
+      return out === BUSY ? "busy" : out;
     },
 
     /**

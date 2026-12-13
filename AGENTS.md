@@ -61,7 +61,7 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
   - `desk.js` 코드 확인·시도 제한
 - **`server/track.js`** 유입 측정(`TRACK_STORE_DIR` 을 정했을 때만). 화면(`src/saju/trackClient.js`)이 광고 주소의 utm 값과 일의 종류만 `POST /api/track` 으로 알리고, 신청·입금은 주문에 적힌 표시값으로 센다. 접속 주소·명식·질문은 남기지 않는다.
 - **`server/index.mjs`** 운영 서버. **`vite.config.js`** 개발 서버에 같은 /api 를 붙임. **`api/reading.js`** Vercel 함수(풀이만).
-- **`admin/`** 이용권 관리 페이지(Docker `saju-admin`). 운영 서버와 같은 `.data/passes` 를 쓴다.
+- **`admin/`** 이용권 관리 페이지(Docker `saju-admin`). 운영 서버와 같은 `.data/passes` 를 쓴다. 삭제는 이용권·리포트·주문을 함께 `.data/passes/deleted/` 로 옮긴다(되돌리려면 파일을 제자리로).
 - **`reference/`** 원전 텍스트(위키문헌 전사본, 1926 활자본 판독본)와 OCR. 내용은 `reference/README.md`.
 - **상품 추천** — `components/ProductRecommendation.jsx`. 상품은 `data/sampleProducts.js` 에 직접 넣은 쿠팡 파트너스 목록, 오행 순서는 `utils/recommendationEngine.js`, 문구는 `data/productService.js`.
 

@@ -173,6 +173,18 @@ function missCard(m) {
   );
 }
 
+const DELETE_ASK = "시험으로 만든 자료를 치울 때 씁니다. 이용권·리포트·주문이 함께 목록과 매출에서 빠지고, 손님은 이 코드를 쓰지 못합니다.\n환불한 손님 것이면 삭제하지 말고 중지만 하세요.";
+
+function canceledCard(o) {
+  return h(
+    "article",
+    { class: "card" },
+    h("div", { class: "card-head" }, h("strong", { class: "label" }, o.depositor), product(o.plan), h("span", { class: "amount" }, won(o.amount))),
+    h("p", { class: "meta" }, `주문 ${o.id} · 신청 ${when(o.createdAt)}`),
+    h("div", { class: "actions" }, action("삭제", "/api/orders/delete", { id: o.id }, { ask: `${o.depositor} · 주문 ${o.id}\n\n취소한 이 주문을 삭제할까요? 유입 표의 신청 수에서도 빠집니다.`, cls: "danger" })),
+  );
+}
+
 function paidCard(o) {
   return h(
     "article",
@@ -180,6 +192,7 @@ function paidCard(o) {
     h("div", { class: "card-head" }, h("strong", { class: "label" }, o.depositor), product(o.plan), h("span", { class: "amount" }, won(o.amount))),
     h("p", { class: "code" }, o.passCode ?? "-"),
     h("p", { class: "meta" }, `주문 ${o.id} · ${PAID_BY[o.paidBy] ?? o.paidBy ?? ""} · ${when(o.paidAt)}`),
+    h("div", { class: "actions" }, action("삭제", "/api/orders/delete", { id: o.id }, { ask: `${o.depositor} · ${won(o.amount)} · ${o.passCode ?? ""}\n\n삭제할까요? ${DELETE_ASK}`, cls: "danger" })),
   );
 }
 
@@ -199,9 +212,10 @@ function passCard(p) {
   const use = report ? (p.reportFor ? `리포트 만듦${p.reportYear ? `(${p.reportYear}년)` : ""}` : "리포트 안 만듦") : `남은 질문 ${left}/${p.questions}`;
   const days = h("input", { type: "number", min: 1, max: 365, value: typedDays.get(p.code) ?? 1, class: "days", "aria-label": "늘릴 날 수" });
   days.addEventListener("input", () => typedDays.set(p.code, days.value));
+  const remove = action("삭제", "/api/passes/delete", { code: p.code }, { ask: `${p.code}${p.note ? ` · ${p.note}` : ""} · ${won(p.price)}\n\n삭제할까요? ${DELETE_ASK}`, cls: "danger" });
   const actions =
     p.state === "revoked"
-      ? null
+      ? h("div", { class: "actions" }, remove)
       : h(
           "div",
           { class: "actions" },
@@ -211,6 +225,7 @@ function passCard(p) {
             done: () => typedDays.delete(p.code),
           }),
           action("중지", "/api/passes/revoke", { code: p.code }, { ask: `${p.code}\n\n이 이용권을 중지할까요? ${report ? "손님은 리포트를 만들거나 다시 열지 못합니다" : "손님은 더 질문하지 못합니다"}(환불할 때 씁니다).`, cls: "danger" }),
+          remove,
         );
   return h(
     "article",
@@ -286,6 +301,8 @@ function render(s, lists = true) {
   fill("unmatched", s.unmatched, missCard, "확인할 입금이 없습니다.");
   fill("expired", s.expired, (o) => orderCard(o, { issueLabel: "늦은 입금 발급" }), "기한이 지난 주문이 없습니다.");
   fill("paid", s.paid.slice(0, 10), paidCard, "아직 발급한 주문이 없습니다.");
+  $("canceled-count").textContent = s.canceled.length ? `${s.canceled.length}건` : "";
+  fill("canceled", s.canceled, canceledCard, "취소한 주문이 없습니다.");
   renderPasses();
   renderTrack(s.track);
   const form = $("issue-form");
