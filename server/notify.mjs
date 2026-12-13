@@ -3,7 +3,7 @@
 // 자동 발급은 할 일이 없으니 소리 한 번만 내는 보통 알림이다.
 // .env.local 에 PC_NOTIFY=1 이 있고 Windows 일 때만 켜진다. 알림을 누르면 관리 페이지가 열린다.
 import { spawn } from "node:child_process";
-import { formatWon } from "../src/data/passPlans.js";
+import { PASS_PLANS, formatWon } from "../src/data/passPlans.js";
 
 export const ADMIN_URL = "http://localhost:8788/";
 // 신청이 한꺼번에 몰려도 알림 창이 쏟아지지 않게: 종류마다 10분에 최대 10개.
@@ -39,11 +39,12 @@ export function passNotice(event, body) {
     const o = body?.order;
     const who = typeof o?.depositor === "string" ? o.depositor : "";
     const won = Number.isFinite(o?.amount) ? formatWon(o.amount) : "";
+    const product = typeof o?.plan === "string" && Object.hasOwn(PASS_PLANS, o.plan) ? PASS_PLANS[o.plan].name : "";
     return {
       kind: "order",
       alarm: true,
       title: "새 이용권 신청",
-      body: [who && `보내는 사람 ${who}`, won].filter(Boolean).join(" · ") + "\n입금이 들어오면 관리 페이지에서 확인해 주세요.",
+      body: [product, who && `보내는 사람 ${who}`, won].filter(Boolean).join(" · ") + "\n입금이 들어오면 관리 페이지에서 확인해 주세요.",
     };
   }
   return Object.hasOwn(DEPOSIT_EVENTS, event) ? { ...DEPOSIT_EVENTS[event] } : null;

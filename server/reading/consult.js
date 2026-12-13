@@ -473,6 +473,8 @@ export function createConsultService({
   return { validate, answer, handle };
 }
 
+const REPORT_CODE_TEXT = "신년운세 리포트 코드입니다. 리포트 화면에서 넣어 주세요.";
+
 /**
  * 횟수 제한을 붙인 상담 창구. 모델을 부른 질문만 횟수에 센다.
  * - 형식이 틀린 요청, API 키 없음, 연결 실패처럼 비용이 들지 않고 끝난 요청은 세지 않는다.
@@ -510,6 +512,8 @@ export function createConsultGate({ service, limiter, passes = null }) {
     quota: (key, passCode) => ({ status: 200, body: { ok: true, quota: quota(key, check(key, passCode)) } }),
     async ask(key, body, passCode) {
       let p = check(key, passCode);
+      // 리포트 코드로는 묻지 않는다(무료 횟수로도 넘기지 않는다. 손님이 코드를 잘못 넣은 것이다)
+      if (p?.state === "wrong_kind") return fail(key, p, 400, "report_pass", REPORT_CODE_TEXT);
       const req = service.validate(body);
       if (!req) return fail(key, p, 400, "invalid_request", "요청 형식이 올바르지 않습니다.");
 

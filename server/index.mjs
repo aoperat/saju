@@ -12,7 +12,7 @@ import {
   consultLimits,
   CONSULT_MAX_BODY_BYTES,
 } from "./reading/consult.js";
-import { createYearReportService, REPORT_MAX_BODY_BYTES } from "./reading/yearReport.js";
+import { createYearReportService, createReportGate, REPORT_MAX_BODY_BYTES } from "./reading/yearReport.js";
 import { createRateLimiter } from "./rateLimit.js";
 import { createPassStore } from "./pass/store.js";
 import { createPassDesk, passTryLimits } from "./pass/desk.js";
@@ -58,13 +58,14 @@ const limiter = createRateLimiter({
   daily: num(env.READING_DAILY_LIMIT, 100),
 });
 const handleReading = createReadingService({ getEnv: () => env });
-// 한 해 리포트는 유료 상품으로 준비 중이다. 이용권 확인을 붙이기 전까지는 REPORT_PREVIEW=1 일 때만 연다.
+// 한 해 리포트(신년운세 리포트)는 유료 상품이다. 리포트 코드가 있어야 만든다.
+// REPORT_PREVIEW=1 이면 코드 없이도 만든다(개발용 미리보기. 풀이와 같은 한도를 쓴다).
 const REPORT_PREVIEW = env.REPORT_PREVIEW === "1";
-const handleReport = createYearReportService({ getEnv: () => env });
 const consultLimiter = createRateLimiter(consultLimits(env));
 // 이용권: PASS_STORE_DIR 을 정했을 때만 받는다. 코드는 요청 헤더 X-Saju-Pass 로 온다.
 const passStore = env.PASS_STORE_DIR ? createPassStore(env.PASS_STORE_DIR) : null;
 const passes = createPassDesk({ store: passStore, tries: createRateLimiter(passTryLimits(env)) });
+const reportGate = createReportGate({ service: createYearReportService({ getEnv: () => env }), passes, preview: REPORT_PREVIEW });
 // 이용권 주문: 손님이 신청하고, 입금이 확인되면 발급해 신청한 화면에 코드를 보여 준다.
 // 입금 통지 주소(/api/pass/deposit, /api/pass/deposit/notice)는 PASS_DEPOSIT_SECRET 을 정했을 때만 연다.
 const orderApi = createOrderApi({
@@ -156,9 +157,10 @@ async function readingRoute(req, res) {
   sendJson(res, out.status, out.body);
 }
 
-// 미리보기 동안은 풀이와 같은 한도(접속 주소당 시간당, 하루 전체)를 함께 쓴다.
+// 리포트 코드로 만드는 요청은 돈을 낸 것이라 풀이 한도를 따지지 않는다(틀린 코드는 상담과 같은 제한을 쓴다).
+// 코드 없는 미리보기만 풀이와 같은 한도(접속 주소당 시간당, 하루 전체)를 함께 쓴다.
 async function reportRoute(req, res) {
-  if (!REPORT_PREVIEW) return fail(res, 404, "not_found", "없는 주소입니다.");
+  if (!reportGate.enabled) return fail(res, 404, "not_found", "없는 주소입니다.");
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return fail(res, 405, "method", "POST 만 지원합니다.");
@@ -166,14 +168,18 @@ async function reportRoute(req, res) {
   const started = Date.now();
   const body = await readJsonBody(req, REPORT_MAX_BODY_BYTES);
   if (!body) return badRequest(res);
-  if (!limiter.take(clientKey(req))) {
-    res.setHeader("Retry-After", "3600");
-    return fail(res, 429, "rate_limit", "요청이 너무 잦습니다. 한 시간쯤 뒤에 다시 시도해 주세요.");
+  const code = passCodeOf(req);
+  const free = REPORT_PREVIEW && (!code || !passes.enabled);
+  if (free) {
+    if (!limiter.take(clientKey(req))) {
+      res.setHeader("Retry-After", "3600");
+      return fail(res, 429, "rate_limit", "요청이 너무 잦습니다. 한 시간쯤 뒤에 다시 시도해 주세요.");
+    }
+    if (limiter.dailyLeft() <= 0) return fail(res, 429, "daily_limit", "오늘 한도가 모두 찼습니다. 내일 다시 시도해 주세요.");
   }
-  if (limiter.dailyLeft() <= 0) return fail(res, 429, "daily_limit", "오늘 한도가 모두 찼습니다. 내일 다시 시도해 주세요.");
-  const out = await handleReport(body);
-  if (out.usage) limiter.spend();
-  log(`report ${out.status}${out.body?.cached ? " saved" : ""} ${Date.now() - started}ms${out.usage ? ` in=${out.usage.input} out=${out.usage.output}` : ""}`);
+  const out = await reportGate.handle(clientKey(req), body, code);
+  if (free && out.usage) limiter.spend();
+  log(`report ${out.status}${out.status === 200 ? "" : ` ${out.body?.error?.code}`}${out.body?.cached ? " saved" : ""}${free ? " preview" : ""} ${Date.now() - started}ms${out.usage ? ` in=${out.usage.input} out=${out.usage.output}` : ""}`);
   sendJson(res, out.status, out.body);
 }
 
@@ -300,7 +306,7 @@ server.listen(PORT, HOST, () => {
   log(`사주 서버 시작 http://${HOST === "0.0.0.0" ? "localhost" : HOST}:${PORT}`);
   log(`  API 키 ${env.ANTHROPIC_API_KEY ? "있음" : "없음(풀이 불가)"} · 풀이 저장 ${env.READING_STORE_DIR ? "켬" : "끔"} · 접속 범위 ${HOST === "127.0.0.1" ? "이 PC 만" : HOST}`);
   log(`  풀이 제한: 접속 주소당 시간당 ${num(env.READING_LIMIT_PER_HOUR, 6)}회, 하루 전체 ${num(env.READING_DAILY_LIMIT, 100)}회`);
-  log(`  한 해 리포트 미리보기 ${REPORT_PREVIEW ? "켬" : "끔"}`);
+  log(`  신년운세 리포트 ${passes.enabled ? "코드로 받음" : "코드 안 받음"} · 미리보기(코드 없이) ${REPORT_PREVIEW ? "켬" : "끔"}`);
   log(`  상담 제한(무료): 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회 · 이용권 ${passes.enabled ? "받음" : "안 받음"}`);
   if (passes.enabled) log(`  이용권 신청 받음 · 입금 통지 주소 ${orderApi.depositOpen ? "켬" : "끔(운영자 명령으로 확인)"} · PC 알림 ${env.PC_NOTIFY === "1" ? "켬" : "끔"}`);
   log(`  유입 측정 ${trackApi.enabled ? "켬" : "끔(TRACK_STORE_DIR 없음)"}`);

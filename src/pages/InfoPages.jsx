@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BUSINESS, SALES_OPEN, INFO_PAGES } from "../data/business.js";
-import { PASS_PLANS, DEFAULT_PASS_PLAN, PASS_UNUSED_VALID_DAYS, formatWon } from "../data/passPlans.js";
+import { PASS_PLANS, DEFAULT_PASS_PLAN, REPORT_PASS_PLAN, PASS_UNUSED_VALID_DAYS, formatWon } from "../data/passPlans.js";
 import { closeInfo, goTo, useInfoPath } from "./route.js";
 import BuyBox from "../components/BuyBox.jsx";
 import "../components/pass.css";
@@ -9,6 +9,7 @@ import "../components/pass.css";
 // 본문은 이 서비스가 실제로 하는 일에 맞춰 쓴 것이다. 처리 방식을 바꾸면 여기도 같이 고친다.
 
 const plan = PASS_PLANS[DEFAULT_PASS_PLAN];
+const reportPlan = PASS_PLANS[REPORT_PASS_PLAN];
 const perQuestion = Math.floor(plan.price / plan.questions);
 const or = (v, fallback = "준비 중") => v || fallback;
 const [Y, M, D] = BUSINESS.effectiveDate.split("-").map(Number);
@@ -41,19 +42,23 @@ const OrderContact = () =>
   );
 
 // 서버가 화면 신청을 받지 않을 때의 구매 안내(입금한 뒤 연락해서 코드를 받는다)
-const ManualSteps = () => (
+const ManualSteps = ({ p = plan }) => (
   <ol className="pz-steps">
     <li>
-      아래 계좌로 {formatWon(plan.price)}을 보냅니다.
+      아래 계좌로 {p.name} 값 {formatWon(p.price)}을 보냅니다.
       <p className="pz-bank">
         {BUSINESS.bank.name} {BUSINESS.bank.account} · 예금주 {BUSINESS.bank.holder}
       </p>
     </li>
     <li>
-      <OrderContact /> 으로 입금자 이름을 알려 주세요.
+      <OrderContact /> 으로 입금자 이름과 산 상품을 알려 주세요.
     </li>
-    <li>입금을 확인한 뒤 이용권 코드(SAJU-XXXXX-XXXXX)를 보내 드립니다.</li>
-    <li>풀이 화면 아래 "더 물어보기"에서 코드를 넣으면 바로 쓸 수 있습니다.</li>
+    <li>입금을 확인한 뒤 코드(SAJU-XXXXX-XXXXX)를 보내 드립니다.</li>
+    <li>
+      {p.kind === "report"
+        ? '풀이 화면 아래 "한 해, 달마다의 흐름"에서 코드를 넣으면 리포트를 펼칩니다.'
+        : '풀이 화면 아래 "더 물어보기"에서 코드를 넣으면 바로 쓸 수 있습니다.'}
+    </li>
   </ol>
 );
 
@@ -90,6 +95,30 @@ const PassPage = () => (
       <li>이용권이 없어도 하루에 정해진 횟수만큼은 무료로 물어볼 수 있습니다.</li>
     </ul>
 
+    <h3>신년운세 리포트</h3>
+    <p>
+      한 해의 총평과 달마다의 흐름을 한 번에 정리한 리포트입니다. 상담 이용권과는 다른 상품이라, 리포트 코드는 상담에 쓸 수 없고
+      상담 이용권 코드로는 리포트를 펼칠 수 없습니다.
+    </p>
+    <div className="pz-plan">
+      <p className="pz-plan-name">{reportPlan.name}</p>
+      <p className="pz-plan-price">{formatWon(reportPlan.price)}</p>
+      <ul>
+        <li>그해 총평과 달마다의 흐름(입춘 전에 사면 남은 달부터)</li>
+        <li>한 사람의 사주 하나. 코드는 처음 리포트를 만든 사주에 쓰입니다</li>
+        <li>만든 날부터 {reportPlan.days}일 동안 같은 코드로 언제든 다시 열기</li>
+      </ul>
+      <p className="pz-fine">
+        부가세 포함. 리포트를 만들기 전에는 전액 환불하고, 만든 뒤에는 디지털 콘텐츠를 이미 받으신 것이라 환불하지 않습니다. 만들지 않은
+        코드는 발급일부터 {PASS_UNUSED_VALID_DAYS}일 동안 쓸 수 있습니다.
+      </p>
+    </div>
+    {SALES_OPEN ? (
+      <BuyBox plan={REPORT_PASS_PLAN} manual={<ManualSteps p={reportPlan} />} />
+    ) : (
+      <p className="pz-note">지금은 판매를 준비하고 있습니다.</p>
+    )}
+
     <h3>알아 두실 것</h3>
     <ul>
       <li>답은 사주 명식과 옛 명리 책의 구절을 바탕으로 AI가 쓴 참고용 글입니다. 의료·법률·투자 같은 중요한 결정의 근거로 삼지 마세요.</li>
@@ -105,12 +134,12 @@ const PassPage = () => (
 
 const RefundPage = () => (
   <>
-    <p className="pz-lead">이용권은 쓰지 않은 만큼 돌려드립니다.</p>
+    <p className="pz-lead">상담 이용권은 쓰지 않은 만큼, 신년운세 리포트는 만들기 전까지 전액 돌려드립니다.</p>
 
-    <h3>1. 한 번도 쓰지 않은 이용권</h3>
+    <h3>1. 한 번도 쓰지 않은 상담 이용권</h3>
     <p>질문을 한 번도 보내지 않았다면 전액 환불합니다. 구매한 날부터 7일이 지났어도 이용권을 쓸 수 있는 기간 안이면 같습니다.</p>
 
-    <h3>2. 쓰기 시작한 이용권</h3>
+    <h3>2. 쓰기 시작한 상담 이용권</h3>
     <ul>
       <li>이용 기간({plan.days}일) 안에 요청하면 남은 질문 수만큼 환불합니다.</li>
       <li>
@@ -127,16 +156,24 @@ const RefundPage = () => (
       <li>서비스를 끝내게 되면 남은 질문 수만큼 환불합니다.</li>
     </ul>
 
-    <h3>4. 요청 방법과 처리</h3>
+    <h3>4. 신년운세 리포트({formatWon(reportPlan.price)})</h3>
+    <ul>
+      <li>리포트를 만들기 전이면 전액 환불합니다. 코드를 받은 날부터 {PASS_UNUSED_VALID_DAYS}일 안이면 같습니다.</li>
+      <li>리포트를 만든 뒤에는 환불하지 않습니다. 디지털 콘텐츠의 제공이 이미 시작되었기 때문이며, 구매하기 전 화면에 이 점을 알립니다.</li>
+      <li>서버 문제로 리포트를 받지 못했다면 코드는 쓰이지 않은 채로 남습니다.</li>
+      <li>만든 리포트를 서비스 문제로 다시 열 수 없게 되면 다시 열 수 있게 해 드리거나 전액 환불합니다.</li>
+    </ul>
+
+    <h3>5. 요청 방법과 처리</h3>
     <ul>
       <li>
-        <OrderContact /> 으로 이용권 코드와 환불받을 계좌를 알려 주세요.
+        <OrderContact /> 으로 이용권(리포트) 코드와 환불받을 계좌를 알려 주세요.
       </li>
       <li>요청을 받은 날부터 3영업일 안에 입금하고, 그 이용권은 더 쓸 수 없게 됩니다.</li>
       <li>입금하신 계좌와 예금주가 다른 계좌로 환불을 원하면 본인 확인을 요청드릴 수 있습니다.</li>
     </ul>
 
-    <h3>5. 그 밖의 사항</h3>
+    <h3>6. 그 밖의 사항</h3>
     <p>여기에 정하지 않은 것은 「전자상거래 등에서의 소비자보호에 관한 법률」 등 관계 법령을 따릅니다.</p>
   </>
 );
@@ -153,12 +190,14 @@ const TermsPage = () => (
     <ul>
       <li>만세력 계산: 생년월일시로 네 기둥과 오행, 대운을 계산해 보여 줍니다. 무료입니다.</li>
       <li>풀이·상담: 계산한 명식과 옛 명리 책의 구절을 바탕으로 AI가 글을 씁니다. 하루에 정해진 횟수까지 무료이고, 그 이상은 이용권으로 씁니다.</li>
+      <li>신년운세 리포트: 같은 방식으로 한 해의 총평과 달마다의 흐름을 씁니다. 리포트 코드를 사야 볼 수 있습니다.</li>
       <li>서비스가 주는 글은 참고용이며, 결과가 맞거나 이루어진다고 보증하지 않습니다. 의료·법률·세무·투자 등 전문가의 판단이 필요한 일의 근거로 쓸 수 없습니다.</li>
     </ul>
 
     <h3>제3조 (이용권)</h3>
     <ul>
       <li>이용권은 정해진 횟수의 상담 질문을 정해진 기간 동안 할 수 있는 권리이며, 코드로 제공합니다.</li>
+      <li>신년운세 리포트 코드는 한 사람의 사주 하나에 대한 한 해 리포트를 한 번 만들고, 만든 날부터 {reportPlan.days}일 동안 다시 열어 볼 수 있는 권리입니다. 상담 이용권과 서로 바꿔 쓸 수 없습니다.</li>
       <li>가격, 횟수, 기간과 구매 방법은 <a href="/pass" onClick={goTo("/pass")}>이용권 안내</a>에 적은 대로입니다.</li>
       <li>회원가입이 없으므로 코드를 가진 사람이 이용권을 쓸 수 있습니다. 코드를 잃어버리거나 남에게 알려 생긴 사용은 이용자의 책임입니다. 코드를 잃어버렸다면 주문번호나 입금자 이름, 입금한 날을 알려 문의해 주세요.</li>
       <li>답이 정상으로 제공된 질문만 횟수에서 뺍니다. 다만 답을 만들 수 없는 질문을 같은 이용권으로 지나치게 되풀이해 보내면 그 뒤로는 횟수에서 뺄 수 있습니다.</li>
@@ -251,6 +290,11 @@ const PrivacyPage = () => (
             <td>이용권 코드, 발급일, 사용 횟수와 사용 시각, 운영자가 적어 둔 메모(입금자 이름 등)</td>
             <td>이용권 확인과 차감, 환불 계산</td>
             <td>서버에 저장하고 아래 3번의 보관 기간이 지나면 지웁니다. 코드는 이용자의 기기 브라우저에도 저장됩니다.</td>
+          </tr>
+          <tr>
+            <td>신년운세 리포트 코드로 만든 리포트(그해 달의 간지와 리포트 글), 그 명식을 알아보는 값(여덟 글자·성별 등으로 만든 값)과 리포트의 해</td>
+            <td>리포트 다시 열기, 코드 하나를 한 사람의 사주에만 쓰게 하기</td>
+            <td>코드와 함께 서버에 저장하고 아래 3번의 보관 기간을 따릅니다. 이름·생년월일·출생 시각은 저장하지 않습니다.</td>
           </tr>
           <tr>
             <td>이용권을 신청할 때 적은 이름, 신청·입금 일시와 금액, 입금 통지에 실려 온 입금자 이름(신청 없이 입금한 경우 포함), 문의할 때 알려 주신 연락처, 환불 계좌(환불할 때)</td>

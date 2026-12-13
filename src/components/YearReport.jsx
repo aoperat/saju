@@ -3,11 +3,18 @@ import { toReadingRequest } from "../saju/readingRequest.js";
 import { todayKst } from "../saju/report.js";
 import { sajuYearOf } from "../saju/almanac.js";
 import { yearGanji } from "../saju/chart.js";
+import { PASS_PLANS, REPORT_PASS_PLAN, normalizePassCode, formatWon } from "../data/passPlans.js";
+import { loadReportCode, saveReportCode, passHeaders, REPORT_PASS_EVENT } from "../saju/passClient.js";
+import { goTo } from "../pages/route.js";
 import { Cited, SourceList } from "./Reading.jsx";
+import BuyBox from "./BuyBox.jsx";
 import "./motion/cosmos.css";
+import "./pass.css";
 
-// 한 해 리포트: 그해 총평과 달마다의 흐름.
+// 한 해 리포트(신년운세 리포트, 유료): 그해 총평과 달마다의 흐름.
 // 달의 기간과 간지는 서버가 계산해 돌려준 값(flow)을 그대로 보여 주고, 글만 모델이 쓴 것을 쓴다.
+// 리포트 코드(이 기기에 따로 저장)가 있어야 펼친다. 개발용 미리보기(REPORT_PREVIEW=1)는 코드 없이 펼친다.
+const plan = PASS_PLANS[REPORT_PASS_PLAN];
 
 const STEM_HANJA = { 갑: "甲", 을: "乙", 병: "丙", 정: "丁", 무: "戊", 기: "己", 경: "庚", 신: "辛", 임: "壬", 계: "癸" };
 const BRANCH_HANJA = { 자: "子", 축: "丑", 인: "寅", 묘: "卯", 진: "辰", 사: "巳", 오: "午", 미: "未", 신: "申", 유: "酉", 술: "戌", 해: "亥" };
@@ -109,24 +116,59 @@ const Month = ({ month, item, sources, isNow }) => (
   </article>
 );
 
+/** 무엇을 받는지와 가격, 환불 안내(사기 전에 보여 준다) */
+const Offer = ({ year }) => (
+  <div className="pz-plan">
+    <p className="pz-plan-name">{plan.name}</p>
+    <p className="pz-plan-price">{formatWon(plan.price)}</p>
+    <ul>
+      <li>{year}년 한 해의 총평과 달마다의 흐름(입춘 전이면 남은 달부터)</li>
+      <li>한 사람의 사주 하나에 대한 리포트입니다. 코드는 처음 리포트를 만든 사주에 쓰입니다.</li>
+      <li>만든 리포트는 같은 코드로 {plan.days}일 동안 언제든 다시 열어 볼 수 있습니다.</li>
+    </ul>
+    <p className="pz-fine">
+      부가세 포함. 리포트를 만들기 전에는 전액 환불하고, 만든 뒤에는 디지털 콘텐츠를 이미 받으신 것이라 환불하지 않습니다.{" "}
+      <a href="/refund" onClick={goTo("/refund")}>
+        환불 규정
+      </a>
+    </p>
+  </div>
+);
+
 export default function YearReport({ chart }) {
   const [state, setState] = useState({ status: "idle" });
+  const [code, setCode] = useState(loadReportCode); // 이 기기에 둔 리포트 코드
+  const [value, setValue] = useState(""); // 코드 입력칸
+  const [buying, setBuying] = useState(false);
   const seq = useRef(0);
   const today = todayKst();
   const year = defaultReportYear(today);
   const yg = yearGanji(year);
+  const free = __REPORT_PREVIEW__;
 
   // 화면을 떠난 뒤 도착한 응답은 버린다
   useEffect(() => () => void seq.current++, []);
 
-  const request = async () => {
+  // 신청 칸(이 화면이나 이용권 안내 화면)에서 방금 발급된 코드가 들어오면 바로 쓴다. 다른 탭에서 바꾼 것도 따라간다.
+  useEffect(() => {
+    const sync = () => setCode(loadReportCode());
+    const onStorage = (e) => e.key === "saju_report_pass_v1" && sync();
+    window.addEventListener(REPORT_PASS_EVENT, sync);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(REPORT_PASS_EVENT, sync);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, []);
+
+  const request = async (sent) => {
     const mine = ++seq.current;
     setState({ status: "loading" });
     let next;
     try {
       const res = await fetch("/api/report", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...passHeaders(sent) },
         body: JSON.stringify({ chart: toReadingRequest(chart, today), year }),
       });
       const data = await res.json().catch(() => null);
@@ -134,10 +176,30 @@ export default function YearReport({ chart }) {
         res.ok && data?.ok
           ? { status: "done", ...data }
           : { status: "error", message: data?.error?.message || "리포트를 가져오지 못했습니다." };
+      // 서버가 모르는 코드는 이 기기에서 지운다(다시 넣게)
+      if (sent && (data?.error?.code === "unknown" || data?.error?.code === "wrong_kind")) {
+        saveReportCode(null);
+        if (mine === seq.current) setCode(null);
+      }
     } catch {
       next = { status: "error", message: "리포트 서버에 연결하지 못했습니다." };
     }
     if (mine === seq.current) setState(next);
+  };
+
+  const submitCode = (e) => {
+    e.preventDefault();
+    const typed = normalizePassCode(value);
+    if (!typed) return setState({ status: "error", message: "코드 모양이 맞지 않습니다. SAJU-XXXXX-XXXXX 꼴인지 확인해 주세요." });
+    saveReportCode(typed);
+    setCode(typed);
+    setValue("");
+    request(typed);
+  };
+  const forget = () => {
+    saveReportCode(null);
+    setCode(null);
+    setState({ status: "idle" });
   };
 
   if (state.status !== "done") {
@@ -168,17 +230,81 @@ export default function YearReport({ chart }) {
                   </li>
                 ))}
               </ol>
+              {!free && <Offer year={year} />}
               {state.status === "error" && (
                 <p role="alert" className="text-sm text-red-300 bg-red-950/40 border border-red-900/50 rounded-lg p-3">
                   {state.message}
                 </p>
               )}
-              <button type="button" onClick={request} className="cz-cta">
-                {state.status === "error" ? "다시 시도" : `${year}년 리포트 펼치기`}
-              </button>
+              {free || code ? (
+                <>
+                  {!free && (
+                    <p className="pz-line">
+                      <b>리포트 코드</b>
+                      <span>{code}</span>
+                    </p>
+                  )}
+                  <button type="button" onClick={() => request(free ? null : code)} className="cz-cta">
+                    {state.status === "error" ? "다시 시도" : "리포트 펼치기"}
+                  </button>
+                  {!free && (
+                    <button type="button" className="pz-link" onClick={forget}>
+                      이 기기에서 코드 지우기
+                    </button>
+                  )}
+                </>
+              ) : (
+                <>
+                  <form className="pz-form" onSubmit={submitCode}>
+                    <label htmlFor="yr-code">리포트 코드가 있으신가요?</label>
+                    <div className="pz-row">
+                      <input
+                        id="yr-code"
+                        className="pz-input"
+                        value={value}
+                        onChange={(e) => setValue(e.target.value)}
+                        placeholder="SAJU-XXXXX-XXXXX"
+                        autoComplete="off"
+                        autoCapitalize="characters"
+                        spellCheck={false}
+                        maxLength={24}
+                      />
+                      <button type="submit" className="pz-apply" disabled={!value.trim()}>
+                        리포트 펼치기
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
+              {/* 신청 칸은 코드가 발급된 뒤에도 닫을 때까지 둔다(발급된 코드를 적어 두게) */}
+              {!free &&
+                (buying ? (
+                  <BuyBox
+                    plan={REPORT_PASS_PLAN}
+                    onClose={() => setBuying(false)}
+                    manual={
+                      <p className="pz-note">
+                        지금은 이 화면에서 신청을 받지 않습니다.{" "}
+                        <a href="/pass" onClick={goTo("/pass")}>
+                          이용권 안내
+                        </a>
+                        에서 구매 방법을 확인해 주세요.
+                      </p>
+                    }
+                  />
+                ) : code ? (
+                  <button type="button" className="pz-link" onClick={() => setBuying(true)}>
+                    다른 사람의 리포트 신청하기
+                  </button>
+                ) : (
+                  <button type="button" className="cz-cta" onClick={() => setBuying(true)}>
+                    신청하기 · {formatWon(plan.price)}
+                  </button>
+                ))}
               <p className="rz-fine">
-                리포트의 글은 위 규칙 안에서 생성형 AI(Claude)가 씁니다. 누르면 사주 여덟 글자·성별·현재 대운·나이대가 서버를 거쳐
-                Anthropic으로 전송됩니다. 이름과 생년월일·출생 시각 자체는 보내지 않습니다. 준비 중인 기능의 미리보기입니다.
+                리포트의 글은 위 규칙 안에서 생성형 AI(Claude)가 씁니다. 펼치면 사주 여덟 글자·성별·현재 대운·나이대가 서버를 거쳐
+                Anthropic으로 전송됩니다. 이름과 생년월일·출생 시각 자체는 보내지 않습니다.
+                {free && " 코드 없이 보는 미리보기입니다."}
               </p>
             </>
           )}

@@ -4,7 +4,7 @@
 // - 모델에는 계산된 명식·그해와 달의 간지·원전 구절만 보낸다. 이름·생년월일·출생 시각은 받지도 보내지도 않는다.
 // - 달의 간지와 기간, 명식과의 합·충은 계산값(src/saju/monthly.js)만 쓴다. 화면에도 모델의 글이 아니라 이 값을 보여 준다.
 // - 옛 책은 달마다의 운을 따로 풀지 않는다. 달별 풀이는 그해 운을 보는 원리를 달에 넓혀 읽은 것임을 근거 칸에 밝히게 한다.
-// - 아직 공개 주소에 붙이지 않았다(유료 상품이라 이용권 확인과 함께 붙인다).
+// - 유료 상품(신년운세 리포트)이다. createReportGate 가 리포트 코드를 확인한 요청만 만든다(REPORT_PREVIEW=1 이면 코드 없이도).
 import Anthropic from "@anthropic-ai/sdk";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
@@ -311,5 +311,99 @@ export function createYearReportService({
       }
     }
     return { status: 200, body: { ok: true, cached: false, model: message.model, year: req.year, flow, report }, usage };
+  };
+}
+
+/**
+ * 리포트 코드를 묶는 명식 지문: 여덟 글자·성별·유의점. 나이대·지금의 대운·계산 판은
+ * 해가 바뀌거나 계산기를 고쳐도 같은 사람이므로 넣지 않는다(다시 열 때 다른 사람으로 보지 않게).
+ */
+export function reportChartKey(chart) {
+  const gz = (p) => (p ? `${p.stem}${p.branch}` : null);
+  const { year, month, day, hour } = chart.pillars;
+  return createHash("sha256")
+    .update(JSON.stringify(["report-chart", chart.gender, gz(year), gz(month), gz(day), gz(hour), [...chart.uncertaintyCodes].sort()]))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+const PASS_ERROR = {
+  pass_required: [402, "리포트 코드를 넣어 주세요."],
+  unknown: [402, "확인할 수 없는 코드입니다. 받은 코드를 다시 확인해 주세요."],
+  locked: [429, "틀린 코드를 여러 번 넣어 잠시 확인할 수 없습니다. 한 시간쯤 뒤에 다시 해 주세요."],
+  wrong_kind: [400, "상담 이용권 코드입니다. 리포트에는 신년운세 리포트 코드를 넣어 주세요."],
+  expired: [402, "이 코드는 쓸 수 있는 기간이 지났습니다."],
+  revoked: [402, "이 코드는 사용이 중지되었습니다."],
+  used_up: [402, "이 코드로는 리포트를 더 만들 수 없습니다."],
+  other_chart: [409, "이 코드로는 이미 다른 사주의 리포트를 만들었습니다. 코드 하나로 한 사람의 리포트만 볼 수 있습니다."],
+  busy: [409, "이 코드로 리포트를 만드는 중입니다. 잠시 뒤에 다시 열어 주세요."],
+};
+const passError = (code) => err(PASS_ERROR[code][0], code, PASS_ERROR[code][1]);
+
+/**
+ * 리포트 창구: 리포트 코드(헤더 X-Saju-Pass)를 확인하고 리포트를 만들거나 저장본을 돌려준다.
+ * - 코드 하나는 리포트 하나다. 처음 만든 리포트의 명식과 해에 묶이고, 그 뒤로는 같은 명식이면 저장본을 돌려준다.
+ * - 리포트를 정상으로 만들었을 때만 코드를 쓴 것으로 센다. 오류·거절·형식 오류는 세지 않는다.
+ * - 한 코드로 동시에 두 번 만들지 않는다(이 서버 안에서 만드는 중인 코드를 기억한다).
+ * - preview(REPORT_PREVIEW=1): 코드 없이 온 요청은 무료로 만든다(개발용). 코드를 보내면 위 규칙대로 다룬다.
+ * @param {object} deps
+ * @param {(body: unknown) => Promise<{status: number, body: object, usage?: object}>} deps.service createYearReportService 의 결과
+ * @param {ReturnType<import("../pass/desk.js").createPassDesk>|null} deps.passes 이용권 창구(틀린 코드 횟수 제한을 상담과 같이 쓴다)
+ * @param {boolean} [deps.preview]
+ */
+export function createReportGate({ service, passes, preview = false, now = () => new Date(), logError = (kind) => console.error(`[report] ${kind}`) }) {
+  const making = new Set();
+  const sold = !!passes?.enabled;
+  return {
+    /** 이 서버가 리포트 요청을 받는지 */
+    enabled: preview || sold,
+    /**
+     * @param {string} key 접속 주소
+     * @param {unknown} body
+     * @param {string|undefined} passCode
+     */
+    async handle(key, body, passCode) {
+      const hasCode = typeof passCode === "string" && passCode !== "";
+      if (preview && (!hasCode || !sold)) return service(body);
+      if (!sold) return err(404, "not_found", "없는 주소입니다.");
+      const parsed = YearReportRequestSchema.safeParse(body);
+      if (!parsed.success) return err(400, "invalid_request", "요청 형식이 올바르지 않습니다.");
+      if (!hasCode) return passError("pass_required");
+
+      const p = passes.check(key, passCode, "report");
+      if (["unknown", "locked", "wrong_kind", "expired", "revoked"].includes(p.state)) return passError(p.state);
+      const req = parsed.data;
+      const chartKey = reportChartKey(req.chart);
+      const pass = passes.get(p.code);
+      let wanted = req;
+      if (pass?.reportFor) {
+        if (pass.reportFor !== chartKey) return passError("other_chart");
+        // 같은 명식이면 묶인 해의 리포트를 돌려준다(해를 바꿔 다시 열어도 산 리포트를 보여 준다)
+        const saved = passes.savedReport(p.code);
+        if (saved?.report) return { status: 200, body: { ok: true, cached: true, ...saved } };
+        // 저장본을 잃었으면 같은 명식·같은 해로 다시 만든다(이미 쓴 코드라 다시 세지 않는다)
+        logError("saved_missing");
+        wanted = { ...req, year: pass.reportYear };
+      } else if (p.state !== "ok") return passError("used_up");
+
+      // 여기까지 기다리는 일 없이 왔으므로, 확인과 표시 사이에 다른 요청이 끼어들지 않는다
+      if (making.has(p.code)) return passError("busy");
+      making.add(p.code);
+      let out;
+      try {
+        out = await service(wanted);
+      } finally {
+        making.delete(p.code);
+      }
+      if (out.status !== 200) return out;
+      const { model, year, flow, report } = out.body;
+      try {
+        if (!passes.keepReport(p.code, { chartKey, year, saved: { savedAt: now().toISOString(), model, year, flow, report } }))
+          logError("keep_refused"); // 만드는 사이에 중지된 코드 등. 만든 리포트는 그대로 보여 준다.
+      } catch {
+        logError("keep_failed");
+      }
+      return out;
+    },
   };
 }

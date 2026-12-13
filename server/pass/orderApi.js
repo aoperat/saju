@@ -1,6 +1,6 @@
 // 이용권 주문 창구(/api/pass/...). 운영 서버와 Vite 개발 서버가 같이 쓴다.
 //   GET  /api/pass/order               주문을 받는 서버인지
-//   POST /api/pass/order               {depositor, src?} 주문 만들기(src 는 유입 측정용 광고 표시값)
+//   POST /api/pass/order               {depositor, plan?, src?} 주문 만들기(plan 은 basic(기본) 또는 report, src 는 유입 측정용 광고 표시값)
 //   POST /api/pass/order/status        {id, key} 주문 상태(발급됐으면 코드). key 가 주소에 남지 않게 본문으로 받는다.
 //   POST /api/pass/order/cancel        {id, key} 입금 전 주문 취소
 //   POST /api/pass/deposit             {name, amount, txId?} 입금 통지(헤더 X-Saju-Deposit-Key 가 PASS_DEPOSIT_SECRET 과 같아야 한다)
@@ -8,6 +8,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { DEPOSITOR_MAX } from "./orders.js";
 import { NOTICE_MAX_CHARS } from "./notice.js";
+import { DEFAULT_PASS_PLAN } from "../../src/data/passPlans.js";
 
 export const ORDER_MAX_BODY_BYTES = 2048;
 /** 입금 통지 키는 이 길이보다 짧으면 받지 않는다(짧은 키는 찍어 맞힐 수 있다) */
@@ -104,7 +105,8 @@ export function createOrderApi({ orders, limiter, tries, secret = "", maxWaiting
         const mine = stillWaiting(who);
         if (mine.length >= maxWaiting)
           return err(429, "order_waiting", "입금을 기다리는 신청이 이미 있습니다. 그 신청으로 입금하거나, 취소한 뒤 다시 신청해 주세요.");
-        const out = orders.create({ depositor: body.depositor, src: body.src });
+        // plan 을 보내지 않으면 상담 이용권. 모르는 상품은 orders.create 가 bad_plan 으로 거절한다.
+        const out = orders.create({ depositor: body.depositor, plan: body.plan === undefined ? DEFAULT_PASS_PLAN : body.plan, src: body.src });
         if (out.error) return err(CREATE_ERROR[out.error][0], out.error, CREATE_ERROR[out.error][1]);
         limiter.take(who);
         sweep();

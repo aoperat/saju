@@ -2,6 +2,7 @@
 //   npm run pass -- issue --note "홍길동 12/13 입금"      새 이용권 하나
 //   npm run pass -- issue --count 3 --price 0 --note "행사"  여러 개(그냥 주는 것은 --price 0)
 //   npm run pass -- issue --questions 30 --days 30 --price 9000   횟수·기간·받은 돈을 따로 정해서
+//   npm run pass -- issue --plan report --note "홍길동 입금"   신년운세 리포트 코드(리포트 하나)
 //   npm run pass -- list                                  전체 목록
 //   npm run pass -- show SAJU-XXXXX-XXXXX                 하나 자세히(환불 계산용)
 //   npm run pass -- extend SAJU-XXXXX-XXXXX --days 3      기한 늘리기(장애 보상)
@@ -18,11 +19,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPassStore } from "../server/pass/store.js";
 import { createOrderStore } from "../server/pass/orders.js";
-import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon } from "../src/data/passPlans.js";
+import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon, planKind, planName } from "../src/data/passPlans.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const USAGE =
-  "쓰는 법: npm run pass -- issue [--note 메모] [--count N] [--questions N] [--days N] [--price 원] | list | show 코드 | extend 코드 --days N | revoke 코드\n" +
+  `쓰는 법: npm run pass -- issue [--plan ${Object.keys(PASS_PLANS).join("|")}] [--note 메모] [--count N] [--questions N] [--days N] [--price 원] | list | show 코드 | extend 코드 --days N | revoke 코드\n` +
   "         npm run pass -- orders | paid 주문번호(또는 입금자 이름) | cancel 주문번호";
 
 function storeDir() {
@@ -77,13 +78,18 @@ const minute = (iso) => (iso ? kst(iso).slice(0, 16).replace("T", " ") : "-");
 const ORDER_STATE = { waiting: "입금 대기", paid: "발급됨", expired: "기한 지남", canceled: "취소" };
 const STATE = { ok: "사용 가능", used_up: "다 씀", expired: "기간 지남", revoked: "중지됨" };
 
+const isReport = (p) => planKind(p.plan) === "report";
+/** 쓴 정도: 상담 이용권은 남은 질문, 리포트는 만들었는지 */
+const usage = (p) => (isReport(p) ? (p.reportFor ? `리포트 만듦(${p.reportYear}년)` : "리포트 안 만듦") : `${String(p.used).padStart(2)}/${p.questions}`);
+
 function describe(p, state) {
   const left = p.questions - p.used;
+  const report = isReport(p);
   const lines = [
     `코드      ${p.code}`,
-    `상태      ${STATE[state]}`,
-    `상품      ${PASS_PLANS[p.plan]?.name ?? p.plan} (받은 돈 ${formatWon(p.price)})`,
-    `횟수      ${p.used}/${p.questions} 사용, ${left}개 남음`,
+    `상태      ${report && state === "used_up" ? "리포트 만듦(다시 열기 가능)" : STATE[state]}`,
+    `상품      ${planName(p.plan)} (받은 돈 ${formatWon(p.price)})`,
+    report ? `리포트    ${usage(p)}` : `횟수      ${p.used}/${p.questions} 사용, ${left}개 남음`,
     `발급      ${day(p.issuedAt)}`,
     `처음 사용 ${day(p.firstUsedAt)}`,
     `기한      ${p.expiresAt ? `${minute(p.expiresAt)} 까지(한국 시각)` : `처음 쓴 날부터 ${p.days}일 (안 쓰면 ${day(p.unusedUntil)}까지)`}`,
@@ -91,8 +97,8 @@ function describe(p, state) {
   ];
   if (p.waived) lines.push(`답 없이 돌려준 횟수 ${p.waived}`);
   if (p.revokedAt) lines.push(`중지      ${day(p.revokedAt)}`);
-  // 환불 참고: 남은 횟수만큼(원 단위 내림). 실제 환불 여부와 금액은 환불 규정에 따른다.
-  lines.push(p.price > 0 ? `환불 참고 남은 횟수 기준 ${formatWon(Math.floor((p.price * left) / p.questions))}` : "환불 참고 돈을 받지 않은 이용권입니다");
+  // 환불 참고: 남은 횟수만큼(원 단위 내림). 리포트는 만들기 전이면 전액, 만든 뒤면 환불하지 않는다. 실제 환불 여부와 금액은 환불 규정에 따른다.
+  lines.push(p.price > 0 ? `환불 참고 ${report ? "만들기 전 전액, 만든 뒤 없음" : "남은 횟수 기준"} ${formatWon(Math.floor((p.price * left) / p.questions))}` : "환불 참고 돈을 받지 않은 이용권입니다");
   return lines.join("\n");
 }
 
@@ -125,14 +131,15 @@ try {
     };
     for (let i = 0; i < count; i++) {
       const p = store.issue(opts);
-      console.log(`${p.code}   질문 ${p.questions}개 · 처음 쓴 날부터 ${p.days}일 · 받은 돈 ${formatWon(p.price)}${p.note ? ` · ${p.note}` : ""}`);
+      const what = isReport(p) ? `리포트 하나 · 만든 날부터 ${p.days}일 다시 열기` : `질문 ${p.questions}개 · 처음 쓴 날부터 ${p.days}일`;
+      console.log(`${p.code}   ${planName(p.plan)} · ${what} · 받은 돈 ${formatWon(p.price)}${p.note ? ` · ${p.note}` : ""}`);
     }
     console.log(`\n저장 폴더: ${dir}`);
   } else if (cmd === "list") {
     const all = store.list();
     if (!all.length) console.log(`이용권이 없습니다. (${dir})`);
     for (const p of all)
-      console.log(`${p.code}  ${STATE[p.state].padEnd(6)}  ${String(p.used).padStart(2)}/${p.questions}  발급 ${day(p.issuedAt)}  기한 ${p.expiresAt ? day(p.expiresAt) : "미사용"}  ${p.note}`);
+      console.log(`${p.code}  ${planName(p.plan)}  ${STATE[p.state].padEnd(6)}  ${usage(p)}  발급 ${day(p.issuedAt)}  기한 ${p.expiresAt ? day(p.expiresAt) : "미사용"}  ${p.note}`);
     if (all.length) console.log(`\n모두 ${all.length}개 · 사용 가능 ${all.filter((p) => p.state === "ok").length}개`);
     const broken = store.broken();
     if (broken.length) console.error(`\n읽지 못하는 파일 ${broken.length}개(손님에게는 없는 코드로 보입니다): ${broken.join(", ")}`);
@@ -154,7 +161,7 @@ try {
     console.log(describe(p, store.look(p.code).state));
   } else {
     const orders = createOrderStore(dir, { passes: store });
-    const line = (o) => `${o.id}  ${ORDER_STATE[o.state ?? o.status].padEnd(6)}  ${formatWon(o.amount).padStart(7)}  ${o.depositor}  신청 ${minute(o.createdAt)}`;
+    const line = (o) => `${o.id}  ${ORDER_STATE[o.state ?? o.status].padEnd(6)}  ${planName(o.plan)}  ${formatWon(o.amount).padStart(7)}  ${o.depositor}  신청 ${minute(o.createdAt)}`;
     if (cmd === "orders") {
       const all = orders.list();
       const waiting = all.filter((o) => o.state === "waiting");

@@ -34,21 +34,6 @@ function readingApiDev(mode) {
         }
       });
 
-      // 한 해 리포트: 준비 중인 유료 상품이라 REPORT_PREVIEW=1 일 때만 연다
-      server.middlewares.use("/api/report", async (req, res) => {
-        if (getEnv().REPORT_PREVIEW !== "1") return fail(res, 404, "not_found", "없는 주소입니다.");
-        if (req.method !== "POST") return fail(res, 405, "method", "POST 만 지원합니다.");
-        try {
-          const { createYearReportService, REPORT_MAX_BODY_BYTES } = await server.ssrLoadModule("/server/reading/yearReport.js");
-          const body = await readBody(req, REPORT_MAX_BODY_BYTES);
-          if (!body) return bad(res);
-          const out = await createYearReportService({ getEnv })(body);
-          send(res, out.status, out.body);
-        } catch {
-          fail(res, 500, "server", "리포트 서버 오류입니다.");
-        }
-      });
-
       // 횟수 제한은 개발 서버가 켜져 있는 동안 유지한다(코드를 고쳐 모듈을 다시 읽어도 초기화되지 않게 여기서 한 번만 만든다)
       // 첫 요청이 겹쳐도 한 번만 만든다
       let consultSetup;
@@ -63,9 +48,13 @@ function readingApiDev(mode) {
           const { createPassDesk, passTryLimits } = await server.ssrLoadModule("/server/pass/desk.js");
           const dir = getEnv().PASS_STORE_DIR;
           const store = dir ? createPassStore(dir) : null;
+          const passes = createPassDesk({ store, tries: createRateLimiter(passTryLimits(getEnv())) });
+          // 리포트를 만드는 중인 코드를 기억해야 하므로 리포트 창구도 한 번만 만든다
+          const { createYearReportService, createReportGate } = await server.ssrLoadModule("/server/reading/yearReport.js");
           return {
             consultLimiter: createRateLimiter(consultLimits(getEnv())),
-            passes: createPassDesk({ store, tries: createRateLimiter(passTryLimits(getEnv())) }),
+            passes,
+            reportGate: createReportGate({ service: createYearReportService({ getEnv }), passes, preview: getEnv().REPORT_PREVIEW === "1" }),
             orderApi: createOrderApi({
               orders: store ? createOrderStore(dir, { passes: store }) : null,
               limiter: createRateLimiter(orderLimits(getEnv())),
@@ -77,6 +66,23 @@ function readingApiDev(mode) {
           consultSetup = undefined; // 만들다 실패했으면 다음 요청에서 다시 해 본다
           throw e;
         }));
+
+      // 신년운세 리포트: 리포트 코드(X-Saju-Pass)가 있어야 만든다. REPORT_PREVIEW=1 이면 코드 없이도.
+      server.middlewares.use("/api/report", async (req, res) => {
+        try {
+          const { reportGate } = await setupConsult();
+          if (!reportGate.enabled) return fail(res, 404, "not_found", "없는 주소입니다.");
+          if (req.method !== "POST") return fail(res, 405, "method", "POST 만 지원합니다.");
+          const { REPORT_MAX_BODY_BYTES } = await server.ssrLoadModule("/server/reading/yearReport.js");
+          const body = await readBody(req, REPORT_MAX_BODY_BYTES);
+          if (!body) return bad(res);
+          const passCode = typeof req.headers["x-saju-pass"] === "string" ? req.headers["x-saju-pass"] : undefined;
+          const out = await reportGate.handle(req.socket.remoteAddress || "unknown", body, passCode);
+          send(res, out.status, out.body);
+        } catch {
+          fail(res, 500, "server", "리포트 서버 오류입니다.");
+        }
+      });
 
       // 이용권 주문과 입금 통지(운영 서버와 같은 코드)
       server.middlewares.use("/api/pass", async (req, res) => {
@@ -148,7 +154,7 @@ export default defineConfig(({ mode }) => ({
     __READING_STORE__: JSON.stringify(
       !!(loadEnv(mode, process.cwd(), "READING_").READING_STORE_DIR || process.env.READING_STORE_DIR)
     ),
-    // 한 해 리포트 구역을 화면에 보일지(준비 중인 유료 상품. REPORT_PREVIEW=1 일 때만)
+    // 신년운세 리포트를 코드 없이 펼치는 미리보기인지(개발용. REPORT_PREVIEW=1 일 때만). 판매를 열면 구역은 늘 보인다.
     __REPORT_PREVIEW__: JSON.stringify(
       (loadEnv(mode, process.cwd(), "REPORT_").REPORT_PREVIEW || process.env.REPORT_PREVIEW) === "1"
     ),

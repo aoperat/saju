@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUSINESS } from "../data/business.js";
-import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon } from "../data/passPlans.js";
+import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon, planName } from "../data/passPlans.js";
 import { track } from "../saju/trackClient.js";
 import { loadOrder, saveOrder, ordersOpen, createOrder, fetchOrder, cancelOrder, orderDeadline, passUsable } from "../saju/orderClient.js";
-import { loadPassCode, savePassCode, PASS_EVENT } from "../saju/passClient.js";
+import { loadPassCode, savePassCode, PASS_EVENT, saveReportCode, REPORT_PASS_EVENT } from "../saju/passClient.js";
 import { closeInfo } from "../pages/route.js";
 import "./pass.css";
 
@@ -11,7 +11,6 @@ const POLL_MS = 5000;
 // 이체를 마친 뒤 확인까지 보통 걸리는 시간(안내 문구). 신청부터 이만큼 지나면 이름을 다시 확인해 보라고 알린다.
 const USUAL_MINUTES = "1~5분";
 const LATE_MS = 10 * 60 * 1000;
-const plan = PASS_PLANS[DEFAULT_PASS_PLAN];
 // "홍길동37로", "홍길동23으로": 끝 글자를 읽었을 때 받침이 있으면(ㄹ 받침은 빼고) "으로"
 const eulo = (word) => {
   const last = String(word).slice(-1);
@@ -68,6 +67,12 @@ const WaitStatus = ({ order, lastCheck }) => {
   );
 };
 
+/** 리포트 코드를 이 기기에 넣고 리포트 칸에 알린다 */
+const keepReportCode = (code) => {
+  saveReportCode(code);
+  window.dispatchEvent(new Event(REPORT_PASS_EVENT));
+};
+
 const bankLine = BUSINESS.bank.account
   ? `${BUSINESS.bank.name} ${BUSINESS.bank.account} · 예금주 ${BUSINESS.bank.holder}`
   : "(입금 계좌를 아직 넣지 않았습니다)";
@@ -77,8 +82,12 @@ const bankLine = BUSINESS.bank.account
  * 입금이 확인되면 이 자리에 코드가 나타난다(이 기기에는 바로 넣어 둔다).
  * @param {object} p
  * @param {import("react").ReactNode} p.manual 서버가 화면 신청을 받지 않을 때 보여 줄 안내
+ * @param {string} [p.plan] 상품(basic: 상담 이용권, report: 신년운세 리포트). 주문과 코드를 상품마다 따로 둔다.
+ * @param {() => void} [p.onClose] 발급된 뒤 "돌아가기"를 눌렀을 때
  */
-const BuyBox = ({ manual }) => {
+const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo }) => {
+  const plan = PASS_PLANS[planKey];
+  const report = plan.kind === "report";
   // checking: 확인 중 · manual: 화면 신청을 받지 않는 서버 · form: 신청 전 · order: 주문이 있음 · retry: 주문은 있는데 상태를 못 불러옴
   const [mode, setMode] = useState("checking");
   const [order, setOrder] = useState(null); // 서버가 알려 준 주문 상태
@@ -107,21 +116,29 @@ const BuyBox = ({ manual }) => {
   // 발급된 코드는 처음 확인한 그때 한 번만 이 기기에 넣는다.
   // (손님이 나중에 코드를 지웠는데 이 화면을 다시 열었다고 도로 넣지 않는다.)
   // 이미 쓰고 있는 다른 이용권이 있으면 덮어쓰지 않는다. 다 썼거나 기한이 지난 이용권이면 새 코드로 바꾼다.
+  // 리포트 코드는 따로 두고, 방금 산 리포트를 바로 펼치게 새 코드로 바꾼다(앞의 코드도 화면에 적어 둔 코드로 다시 열 수 있다).
   const settle = useCallback(async (next) => {
     setOrder(next);
     setMode("order");
     if (next.status !== "paid" || !next.code) return;
     const isFirst = () => {
-      const saved = loadOrder();
+      const saved = loadOrder(planKey);
       return !!saved && saved.id === next.id && !saved.seen;
     };
+    if (report) {
+      if (isFirst()) {
+        saveOrder({ ...loadOrder(planKey), seen: true }, planKey);
+        keepReportCode(next.code);
+      }
+      return;
+    }
     const held = loadPassCode();
     const dead = isFirst() && !!held && held !== next.code && !(await passUsable(held));
     // 기다리는 사이 이 화면을 닫았어도 "한 번 넣어 두기"는 끝낸다(화면 상태만 건드리지 않는다)
     let mine = loadPassCode();
     if (dead && mine === held) mine = null;
     if (isFirst()) {
-      saveOrder({ ...loadOrder(), seen: true });
+      saveOrder({ ...loadOrder(planKey), seen: true }, planKey);
       if (!mine) {
         savePassCode(next.code);
         window.dispatchEvent(new Event(PASS_EVENT));
@@ -130,14 +147,14 @@ const BuyBox = ({ manual }) => {
     }
     if (!alive.current) return;
     setDevice(mine === next.code ? "this" : mine ? "other" : "none");
-  }, []);
+  }, [planKey, report]);
 
   const refresh = useCallback(async () => {
-    const saved = loadOrder();
+    const saved = loadOrder(planKey);
     if (!saved) return;
     const out = await fetchOrder(saved).catch(() => null);
     // 기다리는 사이 취소했거나 새로 신청했으면 늦게 온 응답은 버린다
-    if (!alive.current || loadOrder()?.id !== saved.id) return;
+    if (!alive.current || loadOrder(planKey)?.id !== saved.id) return;
     if (out?.order) {
       missing.current = 0;
       setLastCheck(Date.now());
@@ -146,13 +163,13 @@ const BuyBox = ({ manual }) => {
     if (out?.error?.code === "no_order" && ++missing.current >= 2) {
       // 서버가 두 번 연달아 모르는 주문이라고 하면 처음부터 다시 신청하게 한다
       missing.current = 0;
-      saveOrder(null);
+      saveOrder(null, planKey);
       setOrder(null);
       return setMode("form");
     }
     // 상태를 불러오지 못했다. 주문은 그대로 두고 계속 다시 확인한다.
     setMode((m) => (m === "checking" ? "retry" : m));
-  }, [settle]);
+  }, [settle, planKey]);
 
   // 처음: 진행 중인 주문이 있으면 그 상태를, 없으면 이 서버가 신청을 받는지 확인한다
   useEffect(() => {
@@ -162,13 +179,13 @@ const BuyBox = ({ manual }) => {
       const open = await ordersOpen().catch(() => false);
       if (stop) return;
       if (!open) return setMode("manual");
-      if (loadOrder()) await refresh();
-      if (!stop && !loadOrder()) setMode("form");
+      if (loadOrder(planKey)) await refresh();
+      if (!stop && !loadOrder(planKey)) setMode("form");
     })();
     return () => {
       stop = true;
     };
-  }, [refresh]);
+  }, [refresh, planKey]);
 
   // 입금을 기다리는 동안 몇 초마다 확인한다(화면을 보고 있을 때만)
   const waiting = mode === "retry" || (mode === "order" && order?.status === "waiting");
@@ -188,9 +205,9 @@ const BuyBox = ({ manual }) => {
     setBusy(true);
     setMessage("");
     try {
-      const out = await createOrder(name);
+      const out = await createOrder(name, planKey);
       if (out.order?.key) {
-        saveOrder(out.order);
+        saveOrder(out.order, planKey);
         setName("");
         settle(out.order);
       } else setMessage(out.error?.message ?? "신청하지 못했습니다. 잠시 뒤에 다시 해 주세요.");
@@ -202,14 +219,14 @@ const BuyBox = ({ manual }) => {
   };
 
   const reset = () => {
-    saveOrder(null);
+    saveOrder(null, planKey);
     setOrder(null);
     setMessage("");
     setCopied(false);
     setMode("form");
   };
   const cancel = async () => {
-    const saved = loadOrder();
+    const saved = loadOrder(planKey);
     if (!saved) return reset();
     setBusy(true);
     const out = await cancelOrder(saved).catch(() => null);
@@ -247,14 +264,18 @@ const BuyBox = ({ manual }) => {
       <form className="pz-order" onSubmit={submit}>
         <ol className="pz-steps">
           <li>이름을 적고 신청하면 입금할 때 쓸 이름(적은 이름 뒤에 숫자 두 자리)을 알려 드립니다.</li>
-          <li>안내하는 계좌로, 보내는 사람 이름을 그 이름으로 바꿔 {formatWon(plan.price)}을 보냅니다.</li>
-          <li>입금이 확인되면 이 화면에 이용권 코드가 나타나고, 이 기기에서는 바로 쓸 수 있습니다.</li>
+          <li>안내하는 계좌로, 보내는 사람 이름을 그 이름으로 바꿔 {plan.name} 값 {formatWon(plan.price)}을 보냅니다.</li>
+          <li>
+            {report
+              ? "입금이 확인되면 이 화면에 리포트 코드가 나타나고, 이 기기에서는 바로 리포트를 펼칠 수 있습니다."
+              : "입금이 확인되면 이 화면에 이용권 코드가 나타나고, 이 기기에서는 바로 쓸 수 있습니다."}
+          </li>
         </ol>
         <div className="pz-form">
-          <label htmlFor="pz-depositor">이름</label>
+          <label htmlFor={`pz-depositor-${planKey}`}>이름</label>
           <div className="pz-row">
             <input
-              id="pz-depositor"
+              id={`pz-depositor-${planKey}`}
               className="pz-input is-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -282,7 +303,7 @@ const BuyBox = ({ manual }) => {
     return (
       <div className="pz-order is-paid" role="status">
         <p className="pz-order-head">
-          <b>이용권이 발급되었습니다</b>
+          <b>{report ? "리포트 코드가 발급되었습니다" : "이용권이 발급되었습니다"}</b>
           <span>주문번호 {order.id}</span>
         </p>
         <p className="pz-code">{order.code}</p>
@@ -290,8 +311,13 @@ const BuyBox = ({ manual }) => {
           <button type="button" className="pz-apply" onClick={copy}>
             {copied ? "복사했습니다" : "코드 복사"}
           </button>
-          <button type="button" className="pz-cta" onClick={closeInfo}>
-            상담으로 돌아가기
+          <button type="button" className="pz-cta" 
+            onClick={() => {
+              if (report) keepReportCode(order.code);
+              onClose();
+            }}
+          >
+            {report ? "리포트 펼치러 가기" : "상담으로 돌아가기"}
           </button>
         </div>
         {message && (
@@ -300,13 +326,15 @@ const BuyBox = ({ manual }) => {
           </p>
         )}
         <p>
-          {device === "this"
+          {report
+            ? "이 코드로 리포트를 펼칩니다. 다른 기기에서 열거나 나중에 다시 보려면 이 코드를 적어 두세요. 코드는 처음 리포트를 만든 사주 하나에 쓰입니다."
+            : device === "this"
             ? "이 기기에는 이미 넣어 두었습니다. 다른 기기에서도 쓰려면 이 코드를 적어 두세요."
             : device === "other"
               ? "이 기기에는 쓰고 있는 다른 이용권이 있어 그대로 두었습니다. 이 코드를 적어 두었다가, 상담 칸에서 지금 이용권을 지운 뒤 넣어 주세요."
               : "이 기기에는 넣어 둔 이용권이 없습니다. 아래를 누르면 이 코드를 이 기기에서 씁니다."}
         </p>
-        {device === "none" && (
+        {!report && device === "none" && (
           <button type="button" className="pz-apply" onClick={() => putOnDevice(order.code)}>
             이 기기에서 쓰기
           </button>
@@ -325,6 +353,8 @@ const BuyBox = ({ manual }) => {
           <span>주문번호 {order.id}</span>
         </p>
         <dl className="pz-dl">
+          <dt>상품</dt>
+          <dd>{planName(order.plan ?? planKey)}</dd>
           <dt>보낼 곳</dt>
           <dd>{bankLine}</dd>
           <dt>금액</dt>

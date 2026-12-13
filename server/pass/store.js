@@ -3,6 +3,8 @@
 //   파일을 따로 두므로 둘이 같은 파일을 동시에 고칠 일이 거의 없다.
 // - 읽고 고치고 쓰는 일을 한 번에(동기로) 하므로 한 서버 안에서는 같은 이용권을 동시에 두 번 깎지 않는다.
 // - 손님의 생년월일·질문은 여기 담지 않는다. note 에는 운영자가 적은 메모(입금자명 등)만 들어간다.
+// - 리포트 이용권은 처음 만든 리포트의 명식 지문(reportFor: 여덟 글자·성별 등의 해시)과 해를 적고,
+//   리포트는 PASS_STORE_DIR/reports/<코드>.json 에 둔다(풀이 저장 폴더와 상관없이 다시 열어 볼 수 있게).
 import fs from "node:fs";
 import path from "node:path";
 import { randomBytes, randomInt } from "node:crypto";
@@ -13,6 +15,7 @@ import {
   PASS_CODE_ALPHABET,
   PASS_CODE_PATTERN,
   normalizePassCode,
+  planKind,
 } from "../../src/data/passPlans.js";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -63,15 +66,29 @@ function newCode() {
 export function createPassStore(dir, { now = () => Date.now() } = {}) {
   const root = path.resolve(dir);
   const fileOf = (code) => path.join(root, `${code}.json`);
+  // 리포트 이용권으로 만든 리포트(코드마다 하나). 손님이 언제든 다시 열어 본다.
+  const reportOf = (code) => path.join(root, "reports", `${code}.json`);
 
-  const read = (code) => {
+  const readFile = (file) => {
     try {
-      return JSON.parse(fs.readFileSync(fileOf(code), "utf8"));
+      return JSON.parse(fs.readFileSync(file, "utf8"));
     } catch {
       return null;
     }
   };
+  const read = (code) => readFile(fileOf(code));
   const write = (pass) => writeJsonAtomic(fileOf(pass.code), pass);
+
+  /** 한 번 쓴 것으로 적는다. 처음 쓴 때부터 기간을 센다. */
+  const markUsed = (pass) => {
+    const t = now();
+    pass.used += 1;
+    pass.lastUsedAt = new Date(t).toISOString();
+    if (!pass.firstUsedAt) {
+      pass.firstUsedAt = pass.lastUsedAt;
+      pass.expiresAt = new Date(endOfKstDay(t + pass.days * DAY_MS)).toISOString();
+    }
+  };
 
   /** 지금 쓸 수 있는지. ok | used_up | expired | revoked */
   const stateOf = (pass) => {
@@ -86,6 +103,7 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
   const view = (pass) => ({
     state: stateOf(pass),
     plan: pass.plan,
+    kind: planKind(pass.plan),
     questions: pass.questions,
     left: Math.max(0, pass.questions - pass.used),
     days: pass.days,
@@ -113,6 +131,7 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
       const d = days ?? p.days;
       const won = price ?? p.price; // 실제로 받은 돈(행사로 그냥 준 것은 0). 환불 계산의 기준이다.
       if (!Number.isInteger(q) || q < 1 || !Number.isInteger(d) || d < 1) throw new Error("횟수와 기간은 1 이상의 정수여야 합니다.");
+      if (p.kind === "report" && q !== 1) throw new Error("리포트 이용권은 리포트 하나(횟수 1)로만 발급합니다.");
       if (!Number.isInteger(won) || won < 0) throw new Error("가격은 0 이상의 정수여야 합니다.");
       if (wanted !== undefined && (typeof wanted !== "string" || !PASS_CODE_PATTERN.test(wanted) || read(wanted))) throw new Error("쓸 수 없는 코드입니다.");
       const code = wanted ?? reserve();
@@ -152,15 +171,37 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
     take(input) {
       const pass = this.get(input);
       if (!pass || stateOf(pass) !== "ok") return false;
-      const t = now();
-      pass.used += 1;
-      pass.lastUsedAt = new Date(t).toISOString();
-      if (!pass.firstUsedAt) {
-        pass.firstUsedAt = pass.lastUsedAt;
-        pass.expiresAt = new Date(endOfKstDay(t + pass.days * DAY_MS)).toISOString();
-      }
+      markUsed(pass);
       write(pass);
       return true;
+    },
+
+    /**
+     * 리포트 이용권: 만든 리포트를 저장하고 이 명식(chartKey)과 해에 묶는다. 처음 묶을 때 한 번 쓴 것으로 센다.
+     * 이미 같은 명식에 묶여 있으면 저장본만 다시 쓴다(저장본을 잃었을 때). 묶을 수 없으면 false.
+     * 리포트를 먼저 쓰고 이용권을 고친다. 그 사이에 멈추면 이용권은 쓰이지 않은 채로 남는다.
+     */
+    keepReport(input, { chartKey, year, saved }) {
+      const pass = this.get(input);
+      if (!pass || planKind(pass.plan) !== "report" || pass.revokedAt) return false;
+      if (pass.reportFor) {
+        if (pass.reportFor !== chartKey) return false;
+        writeJsonAtomic(reportOf(pass.code), saved);
+        return true;
+      }
+      if (stateOf(pass) !== "ok") return false;
+      writeJsonAtomic(reportOf(pass.code), saved);
+      markUsed(pass);
+      pass.reportFor = chartKey;
+      pass.reportYear = year;
+      write(pass);
+      return true;
+    },
+
+    /** 리포트 이용권으로 만들어 둔 리포트. 없으면 null. */
+    savedReport(input) {
+      const code = normalizePassCode(input);
+      return code ? readFile(reportOf(code)) : null;
     },
 
     /**

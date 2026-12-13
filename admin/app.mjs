@@ -5,7 +5,7 @@
 //   POST /api/orders/confirm       {id}           입금을 확인했다 → 이용권 발급
 //   POST /api/orders/cancel        {id}           입금 전 주문 취소
 //   POST /api/unmatched/settle     {id}           맞추지 못한 입금을 처리했다고 표시
-//   POST /api/passes/issue         {questions, days, price, note}  직접 발급
+//   POST /api/passes/issue         {plan?, questions, days, price, note}  직접 발급(plan 은 basic(기본) 또는 report)
 //   POST /api/passes/extend        {code, days}
 //   POST /api/passes/revoke        {code}
 // 지키는 것
@@ -84,9 +84,16 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
 
   const strip = ({ key, ...o }) => o; // 손님 기기만 아는 값은 내보내지 않는다
 
+  // 매출은 상품을 가리지 않고 받은 돈을 모두 더한다. 상품마다 몇 장인지는 따로 센다.
+  const sold = (list, from) => list.filter((p) => p.price > 0 && !p.revokedAt && Date.parse(p.issuedAt) >= from);
   const sales = (list, from) => {
-    const hit = list.filter((p) => p.price > 0 && !p.revokedAt && Date.parse(p.issuedAt) >= from);
+    const hit = sold(list, from);
     return { count: hit.length, sum: hit.reduce((s, p) => s + p.price, 0) };
+  };
+  const soldByPlan = (list, from) => {
+    const out = {};
+    for (const p of sold(list, from)) out[p.plan] = (out[p.plan] ?? 0) + 1;
+    return out;
   };
 
   const state = () => {
@@ -100,6 +107,7 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
     return {
       now: new Date(t).toISOString(),
       plan: PASS_PLANS[DEFAULT_PASS_PLAN], // 직접 발급 칸의 기본값
+      plans: PASS_PLANS, // 직접 발급 칸에서 고르는 상품과 상품 이름
       waiting: all.filter((o) => o.state === "waiting"),
       expired: all.filter((o) => o.state === "expired").slice(0, 20),
       paid: all
@@ -111,6 +119,7 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
       passCount: plist.length,
       broken: passes.broken(),
       sales: { today: sales(plist, kstDayStart(t)), month: sales(plist, kstMonthStart(t)) },
+      salesByPlan: { today: soldByPlan(plist, kstDayStart(t)), month: soldByPlan(plist, kstMonthStart(t)) },
       track,
     };
   };
@@ -151,7 +160,10 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
     },
     "/api/unmatched/settle": (b) => (orders.settle(b.id) ? {} : err(404, "no_record", "기록을 찾지 못했습니다.")),
     "/api/passes/issue": (b) => {
-      const questions = int(b.questions);
+      const plan = b.plan === undefined ? DEFAULT_PASS_PLAN : b.plan;
+      if (typeof plan !== "string" || !Object.hasOwn(PASS_PLANS, plan)) return err(400, "bad_pass", "없는 상품입니다.");
+      // 리포트는 코드 하나에 리포트 하나다(질문 수 칸은 보지 않는다)
+      const questions = PASS_PLANS[plan].kind === "report" ? 1 : int(b.questions);
       const days = int(b.days);
       const price = int(b.price);
       const note = typeof b.note === "string" ? b.note.trim().slice(0, 200) : "";
@@ -159,7 +171,7 @@ export function createAdminApp({ orders, passes, tracker = null, password, hosts
       if (!within(days, ISSUE_LIMITS.days)) return err(400, "bad_pass", "기간은 1~365일 사이로 적어 주세요.");
       if (!within(price, ISSUE_LIMITS.price)) return err(400, "bad_pass", "받은 금액은 0~1,000,000원 사이로 적어 주세요.");
       try {
-        return { pass: passes.issue({ questions, days, price, note: note || "관리 페이지에서 발급" }) };
+        return { pass: passes.issue({ plan, questions, days, price, note: note || "관리 페이지에서 발급" }) };
       } catch (e) {
         return err(400, "bad_pass", e.message);
       }

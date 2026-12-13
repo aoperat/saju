@@ -3,6 +3,7 @@ import { computeChart, bornInSummerTime, SUPPORTED_YEARS } from "./saju/chart.js
 import { buildReport, formToInput, todayKst } from "./saju/report.js";
 import { toReadingRequest } from "./saju/readingRequest.js";
 import { track } from "./saju/trackClient.js";
+import { SALES_OPEN } from "./data/business.js";
 import ProductRecommendation from "./components/ProductRecommendation.jsx";
 import ChartDetails from "./components/ChartDetails.jsx";
 import Consult from "./components/Consult.jsx";
@@ -700,8 +701,8 @@ const App = () => {
               />
             </section>
 
-            {/* 한 해 리포트(준비 중인 유료 상품): REPORT_PREVIEW=1 로 켰을 때만 보인다. 명식이 바뀌면 처음 상태로 돌아간다 */}
-            {__REPORT_PREVIEW__ && (
+            {/* 신년운세 리포트(유료): 판매를 열었으면 모두에게 보인다. REPORT_PREVIEW=1 이면 코드 없이 펼치는 미리보기. 명식이 바뀌면 처음 상태로 돌아간다 */}
+            {(SALES_OPEN || __REPORT_PREVIEW__) && (
             <section className="cz-scene" data-cosmos="river" data-reveal-group>
               <p className="cz-mark"><b>06</b><strong>年</strong><span>한 해, 달마다의 흐름</span></p>
               <div className="cz-window" data-no-reveal aria-hidden="true" />

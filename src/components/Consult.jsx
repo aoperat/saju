@@ -404,7 +404,7 @@ const Consult = ({ chart }) => {
       if (sentCode !== passRef.current) return false;
       const next = applyQuota(q);
       // 서버가 모르는 코드는 더 보내지 않는다(틀린 코드 횟수를 계속 쓰지 않게). 안내 문구는 화면에 남는다.
-      if (sentCode && next?.pass?.state === "unknown") setPass(null);
+      if (sentCode && (next?.pass?.state === "unknown" || next?.pass?.state === "wrong_kind")) setPass(null);
       return true;
     },
     [applyQuota, setPass]

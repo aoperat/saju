@@ -15,7 +15,7 @@ npm install
 npm run dev      # Vite 개발 서버 http://localhost:9111 — /api/* 도 운영 서버와 같은 코드로 돈다(vite.config.js)
 npm test         # vitest (tests/**/*.test.js)
 npm run serve    # 운영 서버(dist/ 를 내보내고 /api/* 처리). 기본 127.0.0.1:8787
-npm run pass -- issue --note "메모"   # 이용권 발급. orders / paid <주문번호|입금자> 등은 scripts/pass.mjs
+npm run pass -- issue --note "메모"   # 이용권 발급(--plan report 는 신년운세 리포트 코드). orders / paid <주문번호|입금자> 등은 scripts/pass.mjs
 npm run track -- --days 7            # 유입 측정 결과(광고 표시값별 방문~입금). 관리 페이지에도 같은 표가 있다
 node scripts/build-topic-index.mjs   # reference/text → server/reading/topicPassages.js
 docker compose up -d --build         # 이용권 관리 페이지 saju-admin (http://localhost:8788, 이 PC 에서만)
@@ -37,7 +37,7 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
   → src/saju/report.js    화면용 모양으로 옮김 → App.jsx 와 components/ 가 그림
   → POST /api/reading     server/reading/core.js: 명식 요약 + 원전 구절 → Claude(zod 구조화 출력)
   → POST /api/consult     server/reading/consult.js: 주제별 이어 묻기. 무료 횟수·이용권 확인(createConsultGate)
-  → POST /api/report      server/reading/yearReport.js: 한 해 리포트. REPORT_PREVIEW=1 일 때만 열림(준비 중)
+  → POST /api/report      server/reading/yearReport.js: 신년운세 리포트(유료). 리포트 코드로 만들고 그 명식에 묶어 다시 열게 함(createReportGate). REPORT_PREVIEW=1 이면 코드 없이도
   → /api/pass/*           server/pass/: 이용권 신청·입금 통지·발급
 ```
 
@@ -54,7 +54,7 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
   - `fileStore.js` 받은 풀이를 `READING_STORE_DIR` 에 저장
   - `ATTRIBUTION.md` 각 판정 규칙의 원전 출처. 규칙을 바꾸면 같이 고친다
 - **`server/pass/`**
-  - `store.js` 이용권 파일 저장소(`PASS_STORE_DIR`)
+  - `store.js` 이용권 파일 저장소(`PASS_STORE_DIR`). 상품은 `src/data/passPlans.js`(상담 이용권 basic, 신년운세 리포트 report — 서로 바꿔 쓰지 못함). 리포트 코드로 만든 리포트는 `reports/<코드>.json`
   - `orders.js` 주문
   - `orderApi.js` `/api/pass/*` 창구
   - `notice.js` 은행 앱 입금 알림 글 해석

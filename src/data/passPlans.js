@@ -1,16 +1,32 @@
 // 이용권 상품. 화면(가격 안내)과 서버·발급 스크립트가 같은 값을 쓴다.
 // 가격이나 횟수를 바꾸려면 여기만 고친다. 이미 발급한 이용권은 발급 때의 횟수·기간을 그대로 가진다.
+// kind: consult 는 상담 질문에, report 는 신년운세 리포트에 쓰는 코드다. 서로 바꿔 쓸 수 없다.
 export const PASS_PLANS = {
   basic: {
     key: "basic",
+    kind: "consult",
     name: "상담 이용권",
     price: 8900, // 원, 부가세 포함
     questions: 10, // 물어볼 수 있는 횟수
     days: 7, // 처음 쓴 날부터 쓸 수 있는 날 수
   },
+  report: {
+    key: "report",
+    kind: "report",
+    name: "신년운세 리포트",
+    price: 14900,
+    questions: 1, // 리포트 하나(한 사람의 명식 하나)
+    days: 365, // 리포트를 만든 날부터 다시 열어 볼 수 있는 날 수
+  },
 };
 
 export const DEFAULT_PASS_PLAN = "basic";
+export const REPORT_PASS_PLAN = "report";
+
+/** 상품의 종류(consult | report). 예전에 발급한 이용권처럼 모르는 상품이면 상담으로 본다. */
+export const planKind = (plan) => (Object.hasOwn(PASS_PLANS, plan) ? PASS_PLANS[plan].kind : "consult");
+/** 화면·기록에 보여 줄 상품 이름 */
+export const planName = (plan) => (Object.hasOwn(PASS_PLANS, plan) ? PASS_PLANS[plan].name : String(plan ?? ""));
 
 // 한 번도 쓰지 않은 이용권을 쓸 수 있는 기한(발급일부터)
 export const PASS_UNUSED_VALID_DAYS = 365;

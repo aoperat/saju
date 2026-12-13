@@ -122,13 +122,21 @@ function action(label, path, body, { ask, cls = "", done } = {}) {
 
 const PAID_BY = { deposit: "입금 알림", admin: "관리 페이지", manual: "운영자 명령" };
 const PASS_STATE = { ok: "사용 가능", used_up: "다 씀", expired: "기간 지남", revoked: "중지됨" };
+// 리포트 이용권은 한 번 만들면 used_up 이 되지만, 그 뒤로도 다시 열어 볼 수 있다
+const REPORT_STATE = { ok: "안 만듦", used_up: "만듦", expired: "기간 지남", revoked: "중지됨" };
+
+// 상품(서버가 /api/state 로 알려 준다)
+let plans = {};
+const planName = (key) => plans[key]?.name ?? key ?? "-";
+const isReport = (key) => plans[key]?.kind === "report";
+const product = (key) => h("span", { class: "product" }, planName(key));
 
 function orderCard(o, { issueLabel }) {
-  const ask = `${o.depositor} · ${won(o.amount)}\n\n통장에서 이 이름과 금액의 입금을 확인했나요?\n확인하면 이용권을 발급하고 손님 화면에 코드가 뜹니다.`;
+  const ask = `${planName(o.plan)} · ${o.depositor} · ${won(o.amount)}\n\n통장에서 이 이름과 금액의 입금을 확인했나요?\n확인하면 이용권을 발급하고 손님 화면에 코드가 뜹니다.`;
   return h(
     "article",
     { class: "card" },
-    h("div", { class: "card-head" }, h("strong", { class: "label" }, o.depositor), h("span", { class: "amount" }, won(o.amount))),
+    h("div", { class: "card-head" }, h("strong", { class: "label" }, o.depositor), product(o.plan), h("span", { class: "amount" }, won(o.amount))),
     h("p", { class: "meta" }, `주문 ${o.id} · 신청 ${when(o.createdAt)} (${ago(o.createdAt)}) · 기한 ${when(o.expiresAt)}`),
     h(
       "div",
@@ -169,7 +177,7 @@ function paidCard(o) {
   return h(
     "article",
     { class: "card done" },
-    h("div", { class: "card-head" }, h("strong", { class: "label" }, o.depositor), h("span", { class: "amount" }, won(o.amount))),
+    h("div", { class: "card-head" }, h("strong", { class: "label" }, o.depositor), product(o.plan), h("span", { class: "amount" }, won(o.amount))),
     h("p", { class: "code" }, o.passCode ?? "-"),
     h("p", { class: "meta" }, `주문 ${o.id} · ${PAID_BY[o.paidBy] ?? o.paidBy ?? ""} · ${when(o.paidAt)}`),
   );
@@ -179,8 +187,16 @@ function paidCard(o) {
 const typedDays = new Map();
 
 function passCard(p) {
+  const report = isReport(p.plan);
   const left = p.questions - p.used;
-  const term = p.expiresAt ? `${when(p.expiresAt)}까지` : `아직 안 씀 · ${when(p.unusedUntil)}까지 시작 가능`;
+  const term = report
+    ? p.expiresAt
+      ? `${when(p.expiresAt)}까지 다시 열기`
+      : `${when(p.unusedUntil)}까지 만들 수 있음`
+    : p.expiresAt
+      ? `${when(p.expiresAt)}까지`
+      : `아직 안 씀 · ${when(p.unusedUntil)}까지 시작 가능`;
+  const use = report ? (p.reportFor ? `리포트 만듦${p.reportYear ? `(${p.reportYear}년)` : ""}` : "리포트 안 만듦") : `남은 질문 ${left}/${p.questions}`;
   const days = h("input", { type: "number", min: 1, max: 365, value: typedDays.get(p.code) ?? 1, class: "days", "aria-label": "늘릴 날 수" });
   days.addEventListener("input", () => typedDays.set(p.code, days.value));
   const actions =
@@ -194,13 +210,13 @@ function passCard(p) {
             ask: () => `${p.code}\n\n기한을 ${Number(days.value)}일 늘릴까요?`,
             done: () => typedDays.delete(p.code),
           }),
-          action("중지", "/api/passes/revoke", { code: p.code }, { ask: `${p.code}\n\n이 이용권을 중지할까요? 손님은 더 질문하지 못합니다(환불할 때 씁니다).`, cls: "danger" }),
+          action("중지", "/api/passes/revoke", { code: p.code }, { ask: `${p.code}\n\n이 이용권을 중지할까요? ${report ? "손님은 리포트를 만들거나 다시 열지 못합니다" : "손님은 더 질문하지 못합니다"}(환불할 때 씁니다).`, cls: "danger" }),
         );
   return h(
     "article",
     { class: `card pass is-${p.state}` },
-    h("div", { class: "card-head" }, h("strong", { class: "code" }, p.code), h("span", { class: "badge" }, PASS_STATE[p.state] ?? p.state)),
-    h("p", { class: "meta" }, `남은 질문 ${left}/${p.questions} · ${term} · ${won(p.price)} · 발급 ${when(p.issuedAt)}`),
+    h("div", { class: "card-head" }, h("strong", { class: "code" }, p.code), product(p.plan), h("span", { class: "badge" }, (report ? REPORT_STATE : PASS_STATE)[p.state] ?? p.state)),
+    h("p", { class: "meta" }, `${use} · ${term} · ${won(p.price)} · 발급 ${when(p.issuedAt)}`),
     p.note ? h("p", { class: "note" }, p.note) : null,
     actions,
   );
@@ -214,7 +230,7 @@ function fill(id, items, make, empty) {
 function renderPasses() {
   if (!last) return;
   const q = $("pass-search").value.trim().toLowerCase();
-  const list = q ? last.passes.filter((p) => `${p.code} ${p.note ?? ""}`.toLowerCase().includes(q)) : last.passes.slice(0, 50);
+  const list = q ? last.passes.filter((p) => `${p.code} ${p.note ?? ""} ${planName(p.plan)}`.toLowerCase().includes(q)) : last.passes.slice(0, 50);
   fill("passes", list, passCard, q ? "찾는 이용권이 없습니다." : "아직 발급한 이용권이 없습니다.");
   $("pass-count").textContent = `${last.passCount}개${!q && last.passCount > 50 ? " · 최근 50개" : ""}`;
 }
@@ -232,13 +248,27 @@ function renderTrack(track) {
 }
 
 /** lists 가 false 면 요약·제목만 고친다(입력칸을 쓰는 동안에도 새 주문 수는 보이게) */
+/** 판매 장수: "3장 · 상담 이용권 2 · 신년운세 리포트 1" */
+const soldLine = (total, byPlan = {}) => [`${total}장`, ...Object.entries(byPlan).map(([k, n]) => `${planName(k)} ${n}`)].join(" · ");
+
+/** 직접 발급 칸: 상품을 고르면 그 상품의 기본값을 채운다. 리포트는 질문 수가 1로 정해져 있다. */
+function fillIssue(key) {
+  const p = plans[key];
+  if (!p) return;
+  $("issue-questions").value = p.questions;
+  $("issue-questions").disabled = p.kind === "report";
+  $("issue-days").value = p.days;
+  $("issue-price").value = p.price;
+}
+
 function render(s, lists = true) {
+  plans = s.plans ?? {};
   const stat = (title, value, sub) => h("div", { class: "stat" }, h("span", { class: "stat-title" }, title), h("strong", {}, value), sub ? h("span", { class: "stat-sub" }, sub) : null);
   const tiles = [
     stat("입금 대기", `${s.waiting.length}건`),
     stat("확인 필요", `${s.unmatched.length}건`),
-    stat("오늘 판매", won(s.sales.today.sum), `${s.sales.today.count}장`),
-    stat("이번 달 판매", won(s.sales.month.sum), `${s.sales.month.count}장`),
+    stat("오늘 판매", won(s.sales.today.sum), soldLine(s.sales.today.count, s.salesByPlan?.today)),
+    stat("이번 달 판매", won(s.sales.month.sum), soldLine(s.sales.month.count, s.salesByPlan?.month)),
   ];
   if (s.broken.length) tiles.push(stat("읽지 못한 이용권 파일", `${s.broken.length}개`, s.broken.slice(0, 3).join(", ")));
   $("stats").replaceChildren(...tiles);
@@ -260,9 +290,8 @@ function render(s, lists = true) {
   renderTrack(s.track);
   const form = $("issue-form");
   if (!form.dataset.filled) {
-    $("issue-questions").value = s.plan.questions;
-    $("issue-days").value = s.plan.days;
-    $("issue-price").value = s.plan.price;
+    $("issue-plan").replaceChildren(...Object.values(plans).map((p) => h("option", { value: p.key, selected: p.key === s.plan.key }, `${p.name} (${won(p.price)})`)));
+    fillIssue(s.plan.key);
     form.dataset.filled = "1";
   }
 }
@@ -321,18 +350,21 @@ $("logout").addEventListener("click", async () => {
 });
 $("refresh").addEventListener("click", () => load());
 $("pass-search").addEventListener("input", renderPasses);
+$("issue-plan").addEventListener("change", (ev) => fillIssue(ev.target.value));
 document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && $("board").hidden === false && load());
 
 $("issue-form").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const btn = ev.submitter;
   const body = {
+    plan: $("issue-plan").value,
     questions: Number($("issue-questions").value),
     days: Number($("issue-days").value),
     price: Number($("issue-price").value),
     note: $("issue-note").value,
   };
-  if (!window.confirm(`질문 ${body.questions}개 · ${body.days}일 · ${won(body.price)} 이용권을 발급할까요?`)) return;
+  const what = isReport(body.plan) ? `리포트 하나 · 만든 날부터 ${body.days}일 다시 열기` : `질문 ${body.questions}개 · ${body.days}일`;
+  if (!window.confirm(`${planName(body.plan)} · ${what} · ${won(body.price)} 이용권을 발급할까요?`)) return;
   if (btn) btn.disabled = true;
   try {
     const { pass } = await api("/api/passes/issue", body);

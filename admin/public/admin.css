@@ -63,7 +63,9 @@ input.days { width: 64px; }
 .issue { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; margin-bottom: 10px; }
 .issue label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
 .issue label.wide { grid-column: 1 / -1; }
-.issue input { width: 100%; }
+.issue input, .issue select { width: 100%; }
+select { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+.product { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #f3ead9; color: var(--accent); white-space: nowrap; }
 .login { max-width: 360px; margin: 48px auto; }
 .login form { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
 .error { color: var(--danger); margin: 0; font-size: 14px; }

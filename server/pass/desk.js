@@ -12,16 +12,17 @@ export function createPassDesk({ store, tries }) {
     enabled: !!store,
     /**
      * 코드를 확인한다.
-     * @returns {null | {state: "unknown"|"locked"} | {state: "ok"|"used_up"|"expired"|"revoked", code: string, left: number, ...}}
+     * @param {"consult"|"report"} [kind] 받는 코드의 종류. 다른 종류의 코드면 {state: "wrong_kind", kind}(코드는 돌려주지 않는다).
+     * @returns {null | {state: "unknown"|"locked"} | {state: "wrong_kind", kind: string} | {state: "ok"|"used_up"|"expired"|"revoked", code: string, left: number, ...}}
      *   코드를 보내지 않았거나 이용권을 받지 않는 서버면 null.
      */
-    check(key, input) {
+    check(key, input, kind = "consult") {
       if (!store || input === undefined || input === null || input === "") return null;
       const code = normalizePassCode(input);
       const pass = code ? store.look(code) : null;
       // 있는 코드는 잠금과 상관없이 받는다. 같은 주소를 여럿이 쓰는 곳(통신사 망 등)에서
       // 누군가 틀린 코드를 되풀이해도 돈을 낸 손님이 막히지 않게 한다.
-      if (pass) return { ...pass, code };
+      if (pass) return pass.kind === kind ? { ...pass, code } : { state: "wrong_kind", kind: pass.kind };
       // 없는 코드만 센다. 너무 많이 틀린 주소에는 잠시 확인해 주지 않는다.
       // (코드를 찍어 맞히지 못하게 하는 것은 이 제한이 아니라 코드의 길이다. 이 제한은 헛된 조회를 줄일 뿐이다.)
       if (tries.remaining(key) <= 0) return { state: "locked" };
@@ -31,6 +32,10 @@ export function createPassDesk({ store, tries }) {
     take: (code) => !!store && store.take(code),
     giveBack: (code, opts) => !!store?.giveBack(code, opts),
     look: (code) => store?.look(code) ?? null,
+    // 리포트 이용권(createReportGate 가 쓴다)
+    get: (code) => store?.get(code) ?? null,
+    keepReport: (code, r) => !!store?.keepReport(code, r),
+    savedReport: (code) => store?.savedReport(code) ?? null,
   };
 }
 

@@ -85,6 +85,7 @@
           <h2>직접 발급</h2>
           <p class="hint">주문 없이 코드를 만들 때(문의로 받은 입금, 보상, 시험) 씁니다. 받은 금액은 매출과 환불 계산에 쓰입니다(무료로 주면 0).</p>
           <form id="issue-form" class="issue">
+            <label>상품 <select id="issue-plan"></select></label>
             <label>질문 수 <input type="number" id="issue-questions" min="1" max="999" required /></label>
             <label>기간(일) <input type="number" id="issue-days" min="1" max="365" required /></label>
             <label>받은 금액 <input type="number" id="issue-price" min="0" step="100" required /></label>
