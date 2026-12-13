@@ -445,3 +445,22 @@ describe("이용권 발급 도구", () => {
     expect(only().revokedAt).toBeTruthy();
   });
 });
+
+describe("오픈 특가", () => {
+  it("끝나는 날(한국 날짜)까지는 특가, 그 뒤에는 제값", async () => {
+    const { passSale } = await import("../src/data/passPlans.js");
+    const sale = { price: 8900, until: "2026-12-20" };
+    expect(passSale(18900, Date.parse("2026-12-20T14:59:59Z"), sale)).toEqual({ price: 8900, regular: 18900, until: "2026-12-20" }); // 한국 20일 23:59
+    expect(passSale(18900, Date.parse("2026-12-20T15:00:00Z"), sale)).toBeNull(); // 한국 21일 00:00
+    expect(passSale(18900, Date.parse("2030-01-01T00:00:00Z"), { price: 8900, until: null })).toMatchObject({ price: 8900 });
+    expect(passSale(18900, 0, null)).toBeNull();
+    expect(passSale(8900, 0, { price: 8900, until: null })).toBeNull(); // 제값보다 싸지 않으면 특가가 아니다
+  });
+
+  it("이용권 값은 지금 특가 여부를 따른다", async () => {
+    const { PASS_SALE, passSale } = await import("../src/data/passPlans.js");
+    const p = PASS_PLANS.basic;
+    expect(p.regularPrice).toBe(18900);
+    expect(p.price).toBe(passSale(p.regularPrice) ? PASS_SALE.price : p.regularPrice);
+  });
+});

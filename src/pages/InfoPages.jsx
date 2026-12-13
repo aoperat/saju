@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BUSINESS, SALES_OPEN, INFO_PAGES } from "../data/business.js";
-import { PASS_PLANS, DEFAULT_PASS_PLAN, REPORT_PASS_PLAN, PASS_UNUSED_VALID_DAYS, formatWon } from "../data/passPlans.js";
+import { PASS_PLANS, DEFAULT_PASS_PLAN, REPORT_PASS_PLAN, PASS_UNUSED_VALID_DAYS, formatWon, passSale } from "../data/passPlans.js";
 import { closeInfo, goTo, useInfoPath } from "./route.js";
 import BuyBox from "../components/BuyBox.jsx";
 import "../components/pass.css";
@@ -10,6 +10,9 @@ import "../components/pass.css";
 
 const plan = PASS_PLANS[DEFAULT_PASS_PLAN];
 const reportPlan = PASS_PLANS[REPORT_PASS_PLAN];
+const sale = passSale(plan.regularPrice);
+// "12월 20일"
+const saleDay = sale?.until ? `${Number(sale.until.slice(5, 7))}월 ${Number(sale.until.slice(8, 10))}일` : null;
 const perQuestion = Math.floor(plan.price / plan.questions);
 const or = (v, fallback = "준비 중") => v || fallback;
 const [Y, M, D] = BUSINESS.effectiveDate.split("-").map(Number);
@@ -71,6 +74,11 @@ const PassPage = () => (
     <div className="pz-plan">
       <p className="pz-plan-name">{plan.name}</p>
       <p className="pz-plan-price">{formatWon(plan.price)}</p>
+      {sale && (
+        <p className="pz-plan-sale">
+          오픈 특가{saleDay ? ` · ${saleDay}까지` : ""} · 이후 {formatWon(sale.regular)}
+        </p>
+      )}
       <ul>
         <li>질문 {plan.questions}개</li>
         <li>처음 쓴 날부터 {plan.days}일 동안</li>

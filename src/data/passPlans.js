@@ -1,12 +1,29 @@
 // 이용권 상품. 화면(가격 안내)과 서버·발급 스크립트가 같은 값을 쓴다.
 // 가격이나 횟수를 바꾸려면 여기만 고친다. 이미 발급한 이용권은 발급 때의 횟수·기간을 그대로 가진다.
 // kind: consult 는 상담 질문에, report 는 신년운세 리포트에 쓰는 코드다. 서로 바꿔 쓸 수 없다.
+// 오픈 특가: until 날(한국 날짜)이 끝날 때까지 price 로 팔고, 그 뒤에는 제값(regularPrice)으로 돌아간다.
+// until 을 null 로 두면 끝나는 날 없이 특가가 이어진다. 광고하는 날이 정해지면 "2026-12-20" 처럼 적는다.
+// 이미 신청한 주문은 신청 때의 금액을 그대로 가진다.
+export const PASS_SALE = { price: 8900, until: null };
+
+/** 지금 특가 중이면 {price, regular, until}, 아니면 null */
+export function passSale(regular, now = Date.now(), sale = PASS_SALE) {
+  if (!sale || !(sale.price < regular)) return null;
+  // until 날의 한국 시각 24:00 = 그날 UTC 15:00
+  if (sale.until && !(now < Date.parse(`${sale.until}T15:00:00Z`))) return null;
+  return { price: sale.price, regular, until: sale.until ?? null };
+}
+
 export const PASS_PLANS = {
   basic: {
     key: "basic",
     kind: "consult",
     name: "상담 이용권",
-    price: 8900, // 원, 부가세 포함
+    regularPrice: 18900, // 원, 부가세 포함(제값)
+    // 지금 파는 값. 특가 중이면 특가, 아니면 제값. 읽을 때마다 지금 시각으로 정한다.
+    get price() {
+      return passSale(this.regularPrice)?.price ?? this.regularPrice;
+    },
     questions: 10, // 물어볼 수 있는 횟수
     days: 7, // 처음 쓴 날부터 쓸 수 있는 날 수
   },
