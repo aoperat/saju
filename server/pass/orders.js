@@ -178,7 +178,7 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
         o.passCode = passes.reserveCode();
         save(o);
       }
-      if (!passes.get(o.passCode)) passes.issue({ plan: o.plan, price: o.amount, note: `주문 ${o.id} ${o.depositor}`, code: o.passCode });
+      if (!passes.get(o.passCode)) passes.issue({ plan: o.plan, price: o.amount, questions: o.questions, days: o.days, note: `주문 ${o.id} ${o.depositor}`, code: o.passCode });
       o.status = "paid";
       o.paidAt = new Date(now()).toISOString();
       o.paidBy = by;
@@ -228,6 +228,9 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
         key: randomBytes(16).toString("hex"),
         plan,
         amount: p.price,
+        // 신청한 때의 횟수·기간을 적어 둔다(그 뒤에 상품을 바꿔도 이 손님은 안내받은 대로 받는다)
+        questions: p.questions,
+        days: p.days,
         name,
         depositor: free[randomInt(free.length)],
         createdAt: new Date(t).toISOString(),
@@ -351,7 +354,10 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
      * @returns {{matched: true, id: string} | {matched: false, reason: "none"|"busy"|"unread"|"ignored"}}
      */
     notice(text) {
-      const seen = readDepositNotice(text, open().map((o) => o.depositor));
+      const kept = open();
+      // 이름 없이 들어온 입금을 알아보는 금액: 지금 상품 값과, 기다리는 주문의 금액(상품 값을 바꾸기 전에 신청한 주문)
+      const prices = new Set([...Object.values(PASS_PLANS).map((p) => p.price), ...kept.map((o) => o.amount)]);
+      const seen = readDepositNotice(text, kept.map((o) => o.depositor), prices);
       if (seen.kind === "deposit") return this.deposit({ name: seen.name, amount: seen.amount });
       if (seen.kind === "ignore") return { matched: false, reason: "ignored" };
       remember({ text: seen.text, ...(seen.amount ? { amount: seen.amount } : {}), reason: seen.kind === "unclear" ? "notice_unclear" : "notice_no_label" });

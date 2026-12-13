@@ -9,7 +9,7 @@
 // 손님이 화면에서 신청한 주문:
 //   npm run pass -- orders                                입금을 기다리는 주문, 최근 발급, 주문과 못 맞춘 입금
 //   npm run pass -- paid A7K3Q9   (또는 paid 홍길동37, paid 홍길동)   입금을 확인했다 → 이용권을 발급해 손님 화면에 보여 준다
-//   npm run pass -- paid 홍길동 --amount 5000              들어온 금액이 주문 금액과 같을 때만 발급
+//   npm run pass -- paid 홍길동 --amount 8900              들어온 금액이 주문 금액과 같을 때만 발급
 //   npm run pass -- cancel A7K3Q9                         주문 취소
 // 저장 폴더는 서버와 같은 PASS_STORE_DIR(.env.local)을 쓴다. 서버는 이 값이 있어야 이용권을 받으므로
 // 정해져 있지 않으면 이 도구도 멈춘다(발급한 코드가 서버에서 안 먹히는 일을 막는다).

@@ -79,7 +79,7 @@ describe("주문 저장소", () => {
   it("입금 통지가 알려 준 이름·금액과 꼭 같으면 이용권을 발급해 주문에 붙인다", () => {
     const { orders, passes } = make();
     const { order } = orders.create({ depositor: "홍길동" });
-    expect(orders.deposit({ name: ` ${order.depositor} `, amount: "5,000원" })).toEqual({ matched: true, id: order.id });
+    expect(orders.deposit({ name: ` ${order.depositor} `, amount: `${PRICE.toLocaleString("ko-KR")}원` })).toEqual({ matched: true, id: order.id });
     const seen = orders.look(order.id, order.key);
     expect(seen.status).toBe("paid");
     expect(PASS_CODE_PATTERN.test(seen.code)).toBe(true);
@@ -534,5 +534,39 @@ describe("발급 도구의 주문 명령", () => {
     expect(run("paid", b.id).status).toBe(1);
     expect(run("paid").status).toBe(1);
     expect(run("paid", "없는분").status).toBe(1);
+  });
+});
+
+describe("상품 값·횟수를 바꾼 뒤", () => {
+  it("주문은 신청한 때의 횟수·기간으로 발급된다", () => {
+    const { orders, passes } = make();
+    const { order } = orders.create({ depositor: "홍길동" });
+    const saved = JSON.parse(fs.readFileSync(path.join(dir, "orders", `${order.id}.json`), "utf8"));
+    expect(saved).toMatchObject({ amount: PRICE, questions: PASS_PLANS.basic.questions, days: PASS_PLANS.basic.days });
+    // 신청 뒤에 상품이 바뀐 것처럼 주문에 적힌 값을 고쳐 둔다
+    fs.writeFileSync(path.join(dir, "orders", `${order.id}.json`), JSON.stringify({ ...saved, amount: 5000, questions: 15, days: 7 }));
+    expect(orders.deposit({ name: order.depositor, amount: 5000 })).toEqual({ matched: true, id: order.id });
+    const code = orders.list().find((o) => o.id === order.id).passCode;
+    expect(passes.get(code)).toMatchObject({ questions: 15, price: 5000 });
+  });
+
+  it("횟수가 적히지 않은 예전 주문은 지금 상품 값으로 발급된다", () => {
+    const { orders, passes } = make();
+    const { order } = orders.create({ depositor: "홍길동" });
+    const file = path.join(dir, "orders", `${order.id}.json`);
+    const { questions, days, ...old } = JSON.parse(fs.readFileSync(file, "utf8"));
+    fs.writeFileSync(file, JSON.stringify(old));
+    expect(orders.deposit({ name: order.depositor, amount: PRICE }).matched).toBe(true);
+    expect(passes.get(orders.list()[0].passCode).questions).toBe(PASS_PLANS.basic.questions);
+  });
+
+  it("예전 값으로 기다리는 주문이 있으면 그 금액만큼 이름 없이 들어온 입금도 사람이 보도록 남긴다", () => {
+    const { orders } = make();
+    const { order } = orders.create({ depositor: "홍길동" });
+    const file = path.join(dir, "orders", `${order.id}.json`);
+    fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), amount: 1234 }));
+    expect(orders.notice("모르는분님이 1,234원을 보냈어요")).toEqual({ matched: false, reason: "unread" });
+    expect(orders.unmatched()).toMatchObject([{ amount: 1234, reason: "notice_no_label" }]);
+    expect(orders.notice("모르는분님이 4,321원을 보냈어요")).toEqual({ matched: false, reason: "ignored" });
   });
 });

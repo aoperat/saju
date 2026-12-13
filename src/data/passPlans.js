@@ -4,8 +4,8 @@ export const PASS_PLANS = {
   basic: {
     key: "basic",
     name: "상담 이용권",
-    price: 5000, // 원, 부가세 포함
-    questions: 15, // 물어볼 수 있는 횟수
+    price: 8900, // 원, 부가세 포함
+    questions: 10, // 물어볼 수 있는 횟수
     days: 7, // 처음 쓴 날부터 쓸 수 있는 날 수
   },
 };

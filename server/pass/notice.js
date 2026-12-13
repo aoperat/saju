@@ -50,13 +50,14 @@ function standsAlone(text, label) {
 /**
  * @param {string} input 알림 글(제목·부제·내용을 이어 붙인 것)
  * @param {string[]} labels 기다리는 주문의 입금자 이름들(홍길동37)
+ * @param {Set<number>} [prices] 이름 없이 들어온 입금으로 알아볼 금액(기본: 상품 값)
  * @returns {{kind: "deposit", name: string, amount: number}
  *   | {kind: "unclear"|"no_label", text: string, amount?: number}
  *   | {kind: "ignore"}}
  *   deposit 은 이름과 금액을 읽었다는 뜻일 뿐이다(주문과 맞는지는 저장소가 본다).
  *   unclear 는 우리 주문의 이름이 보이지만 믿고 읽을 수 없는 글, no_label 은 이름 없이 상품 값만큼 들어온 글이다.
  */
-export function readDepositNotice(input, labels) {
+export function readDepositNotice(input, labels, prices = PRICES) {
   if (typeof input !== "string") return { kind: "ignore" };
   const text = input
     .slice(0, NOTICE_MAX_CHARS)
@@ -80,7 +81,7 @@ export function readDepositNotice(input, labels) {
   if (alone.length || known.some((l) => text.includes(l))) return { kind: "unclear", text: forRecord(text) };
   // 이름 없이 상품 값이 보이는 글: 나간 돈이 분명한 글만 버린다. 이름 칸에 "결제"나 금액을 적어 보낸 손님의 입금이
   // 흔적 없이 사라지지 않게, 여기서는 금액이 하나인지도 들어온 돈이라는 말이 있는지도 따지지 않는다.
-  const price = amounts.find((n) => PRICES.has(n));
+  const price = amounts.find((n) => prices.has(n));
   const outgoing = TO_SOMEONE.test(text) || (!IN_WORDS.test(text) && OUT_WORDS.test(text));
   if (price && !outgoing) return { kind: "no_label", text: forRecord(text), amount: price };
   return { kind: "ignore" };

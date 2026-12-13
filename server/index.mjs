@@ -19,6 +19,7 @@ import { createPassDesk, passTryLimits } from "./pass/desk.js";
 import { createOrderStore } from "./pass/orders.js";
 import { createOrderApi, orderLimits, ORDER_MAX_BODY_BYTES } from "./pass/orderApi.js";
 import { readJsonBody } from "./readJsonBody.js";
+import { createPcNotifier, passNotice } from "./notify.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -91,6 +92,8 @@ const TYPES = {
 };
 
 const log = (msg) => console.log(`${new Date().toISOString()} ${msg}`);
+// 새 신청·자동 발급·확인이 필요한 입금을 이 PC 에 Windows 알림으로 띄운다(PC_NOTIFY=1 일 때)
+const notifyPc = createPcNotifier({ enabled: env.PC_NOTIFY === "1", log });
 
 function clientKey(req) {
   if (TRUST_PROXY) {
@@ -199,6 +202,7 @@ async function passRoute(req, res, url) {
     depositKey: typeof header === "string" ? header : undefined,
   });
   if (out.event) log(`pass ${out.event} ${out.status}`);
+  if (out.event) notifyPc(passNotice(out.event, out.body));
   sendJson(res, out.status, out.body);
 }
 
@@ -284,7 +288,7 @@ server.listen(PORT, HOST, () => {
   log(`  풀이 제한: 접속 주소당 시간당 ${num(env.READING_LIMIT_PER_HOUR, 6)}회, 하루 전체 ${num(env.READING_DAILY_LIMIT, 100)}회`);
   log(`  한 해 리포트 미리보기 ${REPORT_PREVIEW ? "켬" : "끔"}`);
   log(`  상담 제한(무료): 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회 · 이용권 ${passes.enabled ? "받음" : "안 받음"}`);
-  if (passes.enabled) log(`  이용권 신청 받음 · 입금 통지 주소 ${orderApi.depositOpen ? "켬" : "끔(운영자 명령으로 확인)"}`);
+  if (passes.enabled) log(`  이용권 신청 받음 · 입금 통지 주소 ${orderApi.depositOpen ? "켬" : "끔(운영자 명령으로 확인)"} · PC 알림 ${env.PC_NOTIFY === "1" ? "켬" : "끔"}`);
   if (orderApi.secretTooShort) log("  PASS_DEPOSIT_SECRET 이 너무 짧아(32자 미만) 입금 통지 주소를 닫아 두었습니다.");
 });
 for (const sig of ["SIGINT", "SIGTERM"])
