@@ -29,7 +29,8 @@ const BALANCE = /^ *잔액 *:? *([\d,]+) *원? *$/gm;
 const AMOUNT = /(\d[\d,]*)\s*원/g;
 /** 이보다 큰 금액은 읽지 못한 숫자로 본다 */
 const AMOUNT_LIMIT = 100_000_000;
-const PRICES = new Set(Object.values(PASS_PLANS).map((p) => p.price));
+// 특가와 제값을 모두 본다(서버가 켜져 있는 동안 특가가 끝나도 빠지는 값이 없게)
+const PRICES = new Set(Object.values(PASS_PLANS).flatMap((p) => [p.price, p.regularPrice]));
 const isWord = (ch) => !!ch && /[\p{L}\p{N}]/u.test(ch);
 const isNumberPart = (ch) => !!ch && /[\p{N},.]/u.test(ch);
 

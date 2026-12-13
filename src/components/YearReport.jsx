@@ -3,7 +3,7 @@ import { toReadingRequest } from "../saju/readingRequest.js";
 import { todayKst } from "../saju/report.js";
 import { sajuYearOf } from "../saju/almanac.js";
 import { yearGanji } from "../saju/chart.js";
-import { PASS_PLANS, REPORT_PASS_PLAN, normalizePassCode, formatWon } from "../data/passPlans.js";
+import { PASS_PLANS, REPORT_PASS_PLAN, normalizePassCode, formatWon, planSale, saleText } from "../data/passPlans.js";
 import { loadReportCode, loadReportCodes, saveReportCode, passHeaders, REPORT_PASS_EVENT } from "../saju/passClient.js";
 import { goTo } from "../pages/route.js";
 import { Cited, SourceList } from "./Reading.jsx";
@@ -225,6 +225,7 @@ const Offer = ({ year }) => (
   <div className="pz-plan">
     <p className="pz-plan-name">{plan.name}</p>
     <p className="pz-plan-price">{formatWon(plan.price)}</p>
+    {planSale(plan) && <p className="pz-plan-sale">{saleText(planSale(plan))}</p>}
     <ul>
       <li>{year}년 한 해의 총평과 달마다의 흐름(입춘 전이면 남은 달부터)</li>
       <li>한 사람의 사주 하나에 대한 리포트입니다. 코드는 처음 리포트를 만든 사주에 쓰입니다.</li>
@@ -244,6 +245,7 @@ export default function YearReport({ chart }) {
   const [code, setCode] = useState(loadReportCode); // 이 기기에 둔 리포트 코드
   const [value, setValue] = useState(""); // 코드 입력칸
   const [buying, setBuying] = useState(false);
+  const [typing, setTyping] = useState(false); // 코드가 있는데 다른 코드를 넣으려는 중
   const seq = useRef(0);
   const today = todayKst();
   const year = defaultReportYear(today);
@@ -255,7 +257,11 @@ export default function YearReport({ chart }) {
 
   // 신청 칸(이 화면이나 이용권 안내 화면)에서 방금 발급된 코드가 들어오면 바로 쓴다. 다른 탭에서 바꾼 것도 따라간다.
   useEffect(() => {
-    const sync = () => setCode(loadReportCode());
+    // 코드가 바뀌었으면 앞 코드로 받은 안내(오류·확인)는 지운다. 새로 산 코드에 앞 코드의 오류가 붙어 보이지 않게.
+    const sync = () => {
+      setCode(loadReportCode());
+      setState((s) => (s.status === "error" || s.status === "confirm" ? { status: "idle" } : s));
+    };
     const onStorage = (e) => e.key === "saju_report_pass_v1" && sync();
     window.addEventListener(REPORT_PASS_EVENT, sync);
     window.addEventListener("storage", onStorage);
@@ -270,7 +276,13 @@ export default function YearReport({ chart }) {
     // 서버가 모르는 코드·상담 코드는 이 기기에서 지운다(다시 넣게)
     if (sent && (error?.code === "unknown" || error?.code === "wrong_kind")) {
       saveReportCode(null);
-      if (mine === seq.current) setCode(null);
+      // 앞에 쓰던 코드가 있으면 그것으로 돌아간다(잘못 넣은 코드 때문에 산 리포트를 못 찾지 않게)
+      const prev = loadReportCodes()[0] ?? null;
+      if (prev) saveReportCode(prev);
+      if (mine === seq.current) {
+        setCode(prev);
+        setTyping(!!prev);
+      }
     }
     return { status: "error", code: error?.code, message: error?.message || "리포트를 가져오지 못했습니다.", final: FINAL_ERRORS.includes(error?.code) };
   };
@@ -284,22 +296,25 @@ export default function YearReport({ chart }) {
 
   /**
    * 이 기기에 둔 다른 리포트 코드 가운데 이 사주로 리포트를 만든 코드가 있으면 그 리포트를 가져온다.
-   * (여러 사람 것을 샀을 때 사주를 바꿔 열어도 제 코드를 찾게.) 아직 리포트를 만들지 않은 코드는 건드리지 않는다.
+   * (여러 사람 것을 샀을 때 사주를 바꿔 열어도 제 코드를 찾게.) 아직 리포트를 만들지 않은 코드는 쓰지 않고 spare 로만 알려 준다.
+   * @returns {Promise<{hit: {code: string, data: object}|null, spare: string|null}>}
    */
   const fromOtherCode = async (except) => {
+    let spare = null;
     for (const c of loadReportCodes()) {
       if (c === except) continue;
       try {
         const look = await (await fetch("/api/report", { headers: passHeaders(c) })).json();
+        if (look?.ok && !look.pass?.bound && look.pass?.state === "ok") spare ??= c;
         if (!look?.ok || !look.pass?.bound) continue;
         const res = await post(c);
         const data = await res.json().catch(() => null);
-        if (res.ok && data?.ok) return { code: c, data };
+        if (res.ok && data?.ok) return { hit: { code: c, data }, spare };
       } catch {
         // 다음 코드로
       }
     }
-    return null;
+    return { hit: null, spare };
   };
   /** 찾았으면 그 코드를 지금 쓰는 코드로 바꾸고 리포트를 펼친다 */
   const switchTo = (mine, hit) => {
@@ -325,10 +340,16 @@ export default function YearReport({ chart }) {
         ? { status: "error", lost: true, message: "연결이 끊겼습니다. 리포트가 아직 만들어지는 중일 수 있습니다. 1분쯤 뒤에 \"다시 열기\"를 누르면 코드를 다시 쓰지 않고 볼 수 있습니다." }
         : { status: "error", message: "리포트 서버에 연결하지 못했습니다." };
     }
-    // 이 코드가 다른 사주의 것이면, 이 기기에 둔 다른 코드 가운데 이 사주의 것을 찾아 본다
+    // 이 코드가 다른 사주의 것이면, 이 기기에 둔 다른 코드 가운데 이 사주의 것을 찾아 본다.
+    // 없으면 아직 쓰지 않은 코드로 만들지 묻는다(새로 사게 하지 않는다).
     if (sent && next.code === "other_chart") {
-      const hit = await fromOtherCode(sent);
+      const { hit, spare } = await fromOtherCode(sent);
       if (hit) return switchTo(mine, hit);
+      if (spare && mine === seq.current) {
+        saveReportCode(spare);
+        setCode(spare);
+        next = { status: "confirm" };
+      }
     }
     if (mine === seq.current) setState(next);
   };
@@ -352,7 +373,7 @@ export default function YearReport({ chart }) {
         return;
       } else {
         // 아직 쓰지 않은 코드: 이 사주의 리포트를 만든 다른 코드가 이 기기에 있으면 새 코드를 쓰지 않고 그것을 연다
-        const hit = await fromOtherCode(sent);
+        const { hit } = await fromOtherCode(sent);
         if (hit) return switchTo(mine, hit);
         next = { status: "confirm" };
       }
@@ -369,16 +390,26 @@ export default function YearReport({ chart }) {
     saveReportCode(typed);
     setCode(typed);
     setValue("");
+    setTyping(false);
     open(typed);
   };
   const forget = () => {
     saveReportCode(null);
     setCode(null);
+    setTyping(false);
     setState({ status: "idle" });
+  };
+  // 신청 칸에서 "리포트 만들기"를 눌렀을 때: 칸을 닫고 바로 사주 확인으로 넘어간다
+  const openIssued = (issued) => {
+    setBuying(false);
+    setTyping(false);
+    setCode(issued);
+    open(issued);
   };
 
   if (state.status !== "done") {
     const loading = state.status === "loading";
+    const otherChart = state.status === "error" && state.code === "other_chart";
     return (
       <div className="cz-glass rz-gate">
         <div className="rz-gate-in">
@@ -406,63 +437,61 @@ export default function YearReport({ chart }) {
                 ))}
               </ol>
               {!free && <Offer year={year} />}
-              {state.status === "error" && (
+              {state.status === "error" && !otherChart && !buying && (
                 <p role="alert" className="text-sm text-red-300 bg-red-950/40 border border-red-900/50 rounded-lg p-3">
                   {state.message}
                 </p>
               )}
-              {free || code ? (
+              {free ? (
+                <button type="button" className="cz-cta" onClick={() => request(null)}>
+                  {state.status === "error" ? "다시 시도" : "리포트 펼치기"}
+                </button>
+              ) : buying ? (
+                // 신청하는 동안에는 신청 칸만 둔다. 발급된 뒤에도 닫을 때까지 둔다(발급된 코드를 적어 두게)
                 <>
-                  {!free && (
-                    <p className="pz-line">
-                      <b>리포트 코드</b>
-                      <span>{code}</span>
-                    </p>
-                  )}
-                  {state.status === "checking" ? (
-                    <p className="pz-fine" role="status">
-                      코드를 확인하고 있습니다…
-                    </p>
-                  ) : state.status === "confirm" ? (
-                    <div className="pz-order" role="group" aria-label="리포트를 만들 사주 확인">
-                      <p>
-                        <b className="pz-order-name">{describeBirth(chart)}</b> 사주로 만듭니다. 한 번 만들면 이 코드로 다른 사람의 리포트는 만들 수
-                        없습니다.
+                  <BuyBox
+                    plan={REPORT_PASS_PLAN}
+                    fresh={buying === "more"}
+                    onClose={openIssued}
+                    closeLabel="이 사주로 리포트 만들기"
+                    manual={
+                      <p className="pz-note">
+                        지금은 이 화면에서 신청을 받지 않습니다.{" "}
+                        <a href="/pass" onClick={goTo("/pass")}>
+                          이용권 안내
+                        </a>
+                        에서 구매 방법을 확인해 주세요.
                       </p>
-                      <div className="pz-order-actions">
-                        <button type="button" className="pz-cta" onClick={() => request(code)}>
-                          만들기
-                        </button>
-                        <button type="button" className="pz-link" onClick={() => setState({ status: "idle" })}>
-                          취소
-                        </button>
-                      </div>
-                    </div>
-                  ) : state.final ? (
-                    // 다시 해도 소용없는 오류: 코드를 지우거나 새로 산다
-                    <div className="pz-order-actions">
-                      <button type="button" className="pz-apply" onClick={forget}>
-                        이 기기에서 코드 지우기
-                      </button>
-                      <button type="button" className="pz-apply" onClick={() => setBuying("more")}>
-                        다른 리포트 신청하기
-                      </button>
-                    </div>
-                  ) : (
-                    <button type="button" onClick={() => (free ? request(null) : state.lost ? request(code) : open(code))} className="cz-cta">
-                      {state.lost ? "다시 열기" : state.status === "error" ? "다시 시도" : "리포트 펼치기"}
-                    </button>
-                  )}
-                  {!free && !state.final && (
-                    <button type="button" className="pz-link" onClick={forget}>
-                      이 기기에서 코드 지우기
-                    </button>
-                  )}
+                    }
+                  />
+                  <button type="button" className="pz-link" onClick={() => setBuying(false)}>
+                    신청 칸 닫기
+                  </button>
                 </>
-              ) : (
+              ) : state.status === "checking" ? (
+                <p className="pz-fine" role="status">
+                  코드를 확인하고 있습니다…
+                </p>
+              ) : state.status === "confirm" ? (
+                <div className="pz-order" role="group" aria-label="리포트를 만들 사주 확인">
+                  <p>
+                    <b className="pz-order-name">{describeBirth(chart)}</b> 사주로 만듭니다. 한 번 만들면 이 코드로 다른 사람의 리포트는 만들 수
+                    없습니다.
+                  </p>
+                  <p className="pz-fine">쓸 코드 {code}</p>
+                  <div className="pz-order-actions">
+                    <button type="button" className="pz-cta" onClick={() => request(code)}>
+                      만들기
+                    </button>
+                    <button type="button" className="pz-link" onClick={() => setState({ status: "idle" })}>
+                      취소
+                    </button>
+                  </div>
+                </div>
+              ) : !code || typing ? (
                 <>
                   <form className="pz-form" onSubmit={submitCode}>
-                    <label htmlFor="yr-code">리포트 코드가 있으신가요?</label>
+                    <label htmlFor="yr-code">{code ? "이 사주의 리포트 코드를 넣어 주세요" : "리포트 코드가 있으신가요?"}</label>
                     <div className="pz-row">
                       <input
                         id="yr-code"
@@ -480,36 +509,72 @@ export default function YearReport({ chart }) {
                       </button>
                     </div>
                   </form>
+                  {code ? (
+                    <button
+                      type="button"
+                      className="pz-link"
+                      onClick={() => {
+                        setTyping(false);
+                        setState({ status: "idle" });
+                      }}
+                    >
+                      취소
+                    </button>
+                  ) : (
+                    <button type="button" className="cz-cta" onClick={() => setBuying(true)}>
+                      신청하기 · {formatWon(plan.price)}
+                    </button>
+                  )}
+                </>
+              ) : otherChart ? (
+                // 이 기기의 코드가 다른 사주의 것: 잘못이 아니라 이 사주 것을 아직 안 산 것이다. 코드를 지우게 하지 않는다(그 리포트를 다시 열 코드다)
+                <div className="pz-order" role="status">
+                  <p>
+                    <b className="pz-order-name">이 사주의 리포트는 아직 없습니다.</b>
+                  </p>
+                  <p>
+                    넣어 둔 코드 {code}는 다른 사주의 리포트를 여는 코드입니다. 그 리포트는 그 사주를 다시 넣으면 그대로 열립니다.
+                  </p>
+                  <div className="pz-order-actions">
+                    <button type="button" className="pz-cta" onClick={() => setBuying("more")}>
+                      이 사주 리포트 신청하기 · {formatWon(plan.price)}
+                    </button>
+                    <button type="button" className="pz-apply" onClick={() => setTyping(true)}>
+                      다른 코드 넣기
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <p className="pz-line">
+                    <b>리포트 코드</b>
+                    <span>{code}</span>
+                  </p>
+                  {/* 다시 해도 소용없는 오류(final)면 펼치기 대신 새로 신청하게 한다 */}
+                  {state.final ? (
+                    <button type="button" className="cz-cta" onClick={() => setBuying("more")}>
+                      새로 신청하기 · {formatWon(plan.price)}
+                    </button>
+                  ) : (
+                    <button type="button" className="cz-cta" onClick={() => (state.lost ? request(code) : open(code))}>
+                      {state.lost ? "다시 열기" : state.status === "error" ? "다시 시도" : "리포트 펼치기"}
+                    </button>
+                  )}
+                  <div className="pz-order-actions">
+                    <button type="button" className="pz-link" onClick={() => setTyping(true)}>
+                      다른 코드 넣기
+                    </button>
+                    {!state.final && (
+                      <button type="button" className="pz-link" onClick={() => setBuying("more")}>
+                        다른 사람의 리포트 신청하기
+                      </button>
+                    )}
+                    <button type="button" className="pz-link" onClick={forget}>
+                      이 기기에서 코드 지우기
+                    </button>
+                  </div>
                 </>
               )}
-              {/* 신청 칸은 코드가 발급된 뒤에도 닫을 때까지 둔다(발급된 코드를 적어 두게) */}
-              {!free &&
-                (buying ? (
-                  <BuyBox
-                    plan={REPORT_PASS_PLAN}
-                    fresh={buying === "more"}
-                    onClose={() => setBuying(false)}
-                    manual={
-                      <p className="pz-note">
-                        지금은 이 화면에서 신청을 받지 않습니다.{" "}
-                        <a href="/pass" onClick={goTo("/pass")}>
-                          이용권 안내
-                        </a>
-                        에서 구매 방법을 확인해 주세요.
-                      </p>
-                    }
-                  />
-                ) : code ? (
-                  !state.final && (
-                    <button type="button" className="pz-link" onClick={() => setBuying("more")}>
-                      다른 사람의 리포트 신청하기
-                    </button>
-                  )
-                ) : (
-                  <button type="button" className="cz-cta" onClick={() => setBuying(true)}>
-                    신청하기 · {formatWon(plan.price)}
-                  </button>
-                ))}
               <p className="rz-fine">
                 리포트의 글은 위 규칙 안에서 생성형 AI(Claude)가 씁니다. 펼치면 사주 여덟 글자·성별·현재 대운·나이대가 서버를 거쳐
                 Anthropic으로 전송됩니다. 이름과 생년월일·출생 시각 자체는 보내지 않습니다.

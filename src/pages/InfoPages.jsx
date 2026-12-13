@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { BUSINESS, SALES_OPEN, INFO_PAGES } from "../data/business.js";
-import { PASS_PLANS, DEFAULT_PASS_PLAN, REPORT_PASS_PLAN, PASS_UNUSED_VALID_DAYS, formatWon, passSale } from "../data/passPlans.js";
+import { PASS_PLANS, DEFAULT_PASS_PLAN, REPORT_PASS_PLAN, PASS_UNUSED_VALID_DAYS, formatWon, planSale, saleText } from "../data/passPlans.js";
 import { closeInfo, goTo, useInfoPath } from "./route.js";
 import BuyBox from "../components/BuyBox.jsx";
 import "../components/pass.css";
@@ -10,9 +10,11 @@ import "../components/pass.css";
 
 const plan = PASS_PLANS[DEFAULT_PASS_PLAN];
 const reportPlan = PASS_PLANS[REPORT_PASS_PLAN];
-const sale = passSale(plan.regularPrice);
-// "12월 20일"
-const saleDay = sale?.until ? `${Number(sale.until.slice(5, 7))}월 ${Number(sale.until.slice(8, 10))}일` : null;
+// 값 바로 아래의 특가 안내(특가가 아니면 아무것도 없다)
+const SaleLine = ({ p }) => {
+  const sale = planSale(p);
+  return sale && <p className="pz-plan-sale">{saleText(sale)}</p>;
+};
 const perQuestion = Math.floor(plan.price / plan.questions);
 const or = (v, fallback = "준비 중") => v || fallback;
 const [Y, M, D] = BUSINESS.effectiveDate.split("-").map(Number);
@@ -74,11 +76,7 @@ const PassPage = () => (
     <div className="pz-plan">
       <p className="pz-plan-name">{plan.name}</p>
       <p className="pz-plan-price">{formatWon(plan.price)}</p>
-      {sale && (
-        <p className="pz-plan-sale">
-          오픈 특가{saleDay ? ` · ${saleDay}까지` : ""} · 이후 {formatWon(sale.regular)}
-        </p>
-      )}
+      <SaleLine p={plan} />
       <ul>
         <li>질문 {plan.questions}개</li>
         <li>처음 쓴 날부터 {plan.days}일 동안</li>
@@ -111,6 +109,7 @@ const PassPage = () => (
     <div className="pz-plan">
       <p className="pz-plan-name">{reportPlan.name}</p>
       <p className="pz-plan-price">{formatWon(reportPlan.price)}</p>
+      <SaleLine p={reportPlan} />
       <ul>
         <li>그해 총평과 달마다의 흐름(입춘 전에 사면 남은 달부터)</li>
         <li>한 사람의 사주 하나. 코드는 처음 리포트를 만든 사주에 쓰입니다</li>

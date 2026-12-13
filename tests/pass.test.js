@@ -457,6 +457,14 @@ describe("오픈 특가", () => {
     expect(passSale(8900, 0, { price: 8900, until: null })).toBeNull(); // 제값보다 싸지 않으면 특가가 아니다
   });
 
+  it("신년운세 리포트는 2027년 입춘날까지 5,900원, 다음 날부터 14,900원", async () => {
+    const { planSale, saleText } = await import("../src/data/passPlans.js");
+    const sale = planSale(PASS_PLANS.report, Date.parse("2027-02-04T14:59:59Z"));
+    expect(sale).toEqual({ price: 5900, regular: 14900, until: "2027-02-04" });
+    expect(saleText(sale)).toBe("오픈 특가 · 2027년 2월 4일까지 · 이후 14,900원");
+    expect(planSale(PASS_PLANS.report, Date.parse("2027-02-04T15:00:00Z"))).toBeNull();
+  });
+
   it("이용권 값은 지금 특가 여부를 따른다", async () => {
     const { PASS_SALE, passSale } = await import("../src/data/passPlans.js");
     const p = PASS_PLANS.basic;

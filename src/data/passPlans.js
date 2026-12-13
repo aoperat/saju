@@ -5,6 +5,8 @@
 // until 을 null 로 두면 끝나는 날 없이 특가가 이어진다. 광고하는 날이 정해지면 "2026-12-20" 처럼 적는다.
 // 이미 신청한 주문은 신청 때의 금액을 그대로 가진다.
 export const PASS_SALE = { price: 8900, until: null };
+// 신년운세 리포트는 2027년 입춘(2월 4일)까지
+export const REPORT_SALE = { price: 5900, until: "2027-02-04" };
 
 /** 지금 특가 중이면 {price, regular, until}, 아니면 null */
 export function passSale(regular, now = Date.now(), sale = PASS_SALE) {
@@ -14,15 +16,26 @@ export function passSale(regular, now = Date.now(), sale = PASS_SALE) {
   return { price: sale.price, regular, until: sale.until ?? null };
 }
 
+/** 상품이 지금 특가 중이면 {price, regular, until}, 아니면 null */
+export const planSale = (plan, now = Date.now()) => passSale(plan.regularPrice, now, plan.sale);
+
+/** 값 아래에 적는 특가 안내: "오픈 특가 · 2027년 2월 4일까지 · 이후 14,900원" */
+export function saleText(sale) {
+  if (!sale) return "";
+  const [y, m, d] = (sale.until ?? "").split("-").map(Number);
+  return ["오픈 특가", sale.until && `${y}년 ${m}월 ${d}일까지`, `이후 ${formatWon(sale.regular)}`].filter(Boolean).join(" · ");
+}
+
 export const PASS_PLANS = {
   basic: {
     key: "basic",
     kind: "consult",
     name: "상담 이용권",
     regularPrice: 18900, // 원, 부가세 포함(제값)
+    sale: PASS_SALE,
     // 지금 파는 값. 특가 중이면 특가, 아니면 제값. 읽을 때마다 지금 시각으로 정한다.
     get price() {
-      return passSale(this.regularPrice)?.price ?? this.regularPrice;
+      return planSale(this)?.price ?? this.regularPrice;
     },
     questions: 10, // 물어볼 수 있는 횟수
     days: 7, // 처음 쓴 날부터 쓸 수 있는 날 수
@@ -31,7 +44,11 @@ export const PASS_PLANS = {
     key: "report",
     kind: "report",
     name: "신년운세 리포트",
-    price: 14900,
+    regularPrice: 14900,
+    sale: REPORT_SALE,
+    get price() {
+      return planSale(this)?.price ?? this.regularPrice;
+    },
     questions: 1, // 리포트 하나(한 사람의 명식 하나)
     days: 365, // 리포트를 만든 날부터 다시 열어 볼 수 있는 날 수(그 해가 끝나는 날이 더 늦으면 그날까지)
   },

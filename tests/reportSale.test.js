@@ -7,7 +7,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { computeChart } from "../src/saju/chart.js";
 import { toReadingRequest } from "../src/saju/readingRequest.js";
-import { PASS_PLANS, planKind } from "../src/data/passPlans.js";
+import { PASS_PLANS, formatWon, planKind } from "../src/data/passPlans.js";
 import { createPassStore, REPORT_LOCK_STALE_MS } from "../server/pass/store.js";
 import { createPassDesk, passTryLimits } from "../server/pass/desk.js";
 import { createOrderStore } from "../server/pass/orders.js";
@@ -76,7 +76,7 @@ function makeGate({ parse = () => fakeMessage(goodOutput()), preview = false, tr
 
 describe("상품", () => {
   it("리포트 상품은 상담 이용권과 종류가 다르고, 상담 이용권은 그대로다", () => {
-    expect(PASS_PLANS.report).toMatchObject({ kind: "report", name: "신년운세 리포트", price: 14900, questions: 1 });
+    expect(PASS_PLANS.report).toMatchObject({ kind: "report", name: "신년운세 리포트", regularPrice: 14900, questions: 1 });
     expect(PASS_PLANS.basic).toMatchObject({ kind: "consult", price: 8900, questions: 10, days: 7 });
     expect(planKind("report")).toBe("report");
     expect(planKind("basic")).toBe("consult");
@@ -552,7 +552,7 @@ describe("관리 페이지와 알림", () => {
   });
 
   it("새 신청 알림 글에 상품 이름이 들어간다", () => {
-    expect(passNotice("order new", { order: { depositor: "홍길동37", amount: REPORT_PRICE, plan: "report" } }).body).toContain("신년운세 리포트 · 보내는 사람 홍길동37 · 14,900원");
+    expect(passNotice("order new", { order: { depositor: "홍길동37", amount: REPORT_PRICE, plan: "report" } }).body).toContain("신년운세 리포트 · 보내는 사람 홍길동37 · " + formatWon(REPORT_PRICE));
     expect(passNotice("order new", { order: { depositor: "홍길동37", amount: 8900, plan: "basic" } }).body).toContain("상담 이용권 · 보내는 사람 홍길동37 · 8,900원");
     // 모르는 상품 이름은 넣지 않는다
     expect(passNotice("order new", { order: { depositor: "홍길동37", amount: 8900, plan: "__proto__" } }).body).toMatch(/^보내는 사람/);
