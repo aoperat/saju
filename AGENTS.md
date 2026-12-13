@@ -66,7 +66,6 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
 
 ### 예전 코드(지금 흐름에서 쓰지 않음)
 
-- `src/utils/openai.js`, `api/chat.js` — OpenAI 시절 풀이. 아무 데서도 부르지 않는다.
 - `src/utils/sajuCalculations.js` — 명식 계산은 `src/saju/chart.js` 로 옮겼다. `getAgeGroup`, `analyzeElements` 만 아직 쓰인다.
 
 ## 사주 판정 원칙

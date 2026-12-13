@@ -7,17 +7,13 @@ GitHub Pages 배포를 위해 다음 환경 변수들을 GitHub Secrets에 추�
 1. GitHub 저장소로 이동
 2. **Settings** → **Secrets and variables** → **Actions** 클릭
 3. **New repository secret** 버튼 클릭
-4. 다음 3개의 Secret을 각각 추가:
+4. 다음 2개의 Secret을 각각 추가:
 
-### 1. VITE_OPENAI_API_KEY
-- **Name**: `VITE_OPENAI_API_KEY`
-- **Value**: OpenAI API 키 (예: `sk-...`)
-
-### 2. VITE_SUPABASE_URL
+### 1. VITE_SUPABASE_URL
 - **Name**: `VITE_SUPABASE_URL`
 - **Value**: Supabase 프로젝트 URL (예: `https://xxxxx.supabase.co`)
 
-### 3. VITE_SUPABASE_ANON_KEY
+### 2. VITE_SUPABASE_ANON_KEY
 - **Name**: `VITE_SUPABASE_ANON_KEY`
 - **Value**: Supabase Anon (공개) 키
 
