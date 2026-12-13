@@ -1,0 +1,31 @@
+# 이용권 관리 페이지(saju-admin). http://localhost:8788 (이 PC 에서만 열린다)
+# - 운영 서버(server/index.mjs)는 여기 없고, 작업 스케줄러 saju-public(scripts/start-public.ps1)으로 돈다.
+# - 운영 서버와 같은 이용권 폴더(.data/passes)를 함께 쓴다. 이 파일이 있는 폴더 기준이므로 운영 폴더(saju)에서 실행한다.
+#   붙인 폴더에 orders 폴더가 없으면(운영 폴더가 아니면) 켜지지 않는다.
+# - restart: unless-stopped 라 Docker Desktop 이 켜질 때(로그인할 때) 같이 다시 뜬다.
+# 처음 한 번: .env.admin 파일에 ADMIN_PASSWORD=<12자 이상> 을 적는다(커밋하지 않는다).
+#   주소나 포트를 바꾸면 .env.admin 에 ADMIN_HOSTS=<호스트:포트,...> 도 적는다(기본 localhost:8788,127.0.0.1:8788. 다른 주소로 열면 421).
+#   인터넷(터널)으로 열기 전에는 Cloudflare Access 같은 앞단 인증을 먼저 둔다. 지금 로그인은 이 PC 에서만 쓰는 수준이다.
+# 켜기·코드를 고친 뒤 다시 올리기: docker compose up -d --build
+# 기록 보기: docker logs saju-admin
+services:
+  saju-admin:
+    build:
+      context: .
+      dockerfile: admin/Dockerfile
+    image: saju-admin
+    container_name: saju-admin
+    env_file: .env.admin
+    environment:
+      PASS_STORE_DIR: /data/passes
+    volumes:
+      - ./.data/passes:/data/passes
+    ports:
+      - "127.0.0.1:8788:8788"
+    init: true
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"

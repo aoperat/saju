@@ -22,6 +22,8 @@ export const ORDER_MAX_WAITING = 3000;
 /** 기한이 지난 주문을 기다리는 폴더에 더 두는 시간(늦게 들어온 입금을 운영자가 이름으로 찾을 수 있게) */
 const KEEP_EXPIRED_HOURS = 7 * 24;
 export const ORDER_ID_PATTERN = /^[A-HJKMNP-Z2-9]{6}$/;
+/** 맞추지 못한 입금 기록의 이름(적은 때 + 임의 글자) */
+const MISS_ID_PATTERN = /^\d{10,16}-[0-9a-f]{6}$/;
 /** 손님이 적는 이름의 길이. 은행의 입금자명 칸이 짧아서(대개 7자 안팎) 붙이는 숫자까지 들어가게 짧게 받는다. */
 export const DEPOSITOR_MAX = 5;
 
@@ -65,8 +67,10 @@ const short = (v) => (typeof v === "string" || typeof v === "number" ? String(v)
  * @param {ReturnType<import("./store.js").createPassStore>} deps.passes 이용권 저장소(입금이 확인되면 여기서 발급한다)
  * @param {() => number} [deps.now]
  * @param {number} [deps.lockWaitMs] 다른 쪽이 같은 주문을 다루는 중일 때 기다려 보는 시간
+ * @param {number} [deps.staleLockMs] 이보다 오래된 잠금은 멈춘 채 남은 것으로 보고 치운다. 시계가 어긋날 수 있는 곳
+ *   (Docker 컨테이너 안 등)에서는 길게 잡는다. 남의 잠금을 잘못 치우면 한 주문에 이용권이 두 장 나갈 수 있다.
  */
-export function createOrderStore(dir, { passes, now = () => Date.now(), lockWaitMs = 1000 }) {
+export function createOrderStore(dir, { passes, now = () => Date.now(), lockWaitMs = 1000, staleLockMs = 60_000 }) {
   const base = path.resolve(dir);
   const openRoot = path.join(base, "orders");
   const doneRoot = path.join(openRoot, "done");
@@ -137,7 +141,7 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
       } catch (e) {
         if (e.code !== "EEXIST") throw e;
         const age = now() - (fs.statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? now());
-        if (age > 60_000 && !cleared) {
+        if (age > staleLockMs && !cleared) {
           cleared = true;
           fs.rmSync(lock, { force: true });
           continue;
@@ -354,8 +358,28 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
       return { matched: false, reason: "unread" };
     },
 
-    /** 운영자용: 전체 주문(최근 순), 주문과 맞추지 못한 입금 */
-    list: () => [...scan(openRoot), ...scan(doneRoot)].map((o) => ({ ...o, state: stateOf(o) })).sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    unmatched: () => scan(missRoot).sort((a, b) => b.at.localeCompare(a.at)),
+    /** 운영자용: 전체 주문(최근 순) */
+    list: () => [...scan(openRoot), ...scan(doneRoot)].map((o) => ({ ...o, state: stateOf(o) })).sort((a, b) => String(b.createdAt ?? "").localeCompare(String(a.createdAt ?? ""))),
+
+    /** 운영자용: 주문과 맞추지 못한 입금(최근 순). id 는 처리했다고 표시할 때 쓴다. */
+    unmatched: () =>
+      names(missRoot)
+        .map((n) => {
+          const r = readFile(path.join(missRoot, n));
+          return r && typeof r === "object" && !Array.isArray(r) ? { ...r, id: n.slice(0, -5) } : null;
+        })
+        .filter(Boolean)
+        .sort((a, b) => String(b.at ?? "").localeCompare(String(a.at ?? ""))),
+
+    /** 운영자용: 맞추지 못한 입금을 처리했다고 표시한다. 목록에서 빠지고 unmatched/done/ 에 남는다. 없는 기록이면 false. */
+    settle(id) {
+      if (typeof id !== "string" || !MISS_ID_PATTERN.test(id)) return false;
+      const from = path.join(missRoot, `${id}.json`);
+      const r = readFile(from);
+      if (!r) return false;
+      writeJsonAtomic(path.join(missRoot, "done", `${id}.json`), { ...r, settledAt: new Date(now()).toISOString() });
+      fs.rmSync(from, { force: true });
+      return true;
+    },
   };
 }

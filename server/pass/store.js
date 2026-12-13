@@ -5,7 +5,7 @@
 // - 손님의 생년월일·질문은 여기 담지 않는다. note 에는 운영자가 적은 메모(입금자명 등)만 들어간다.
 import fs from "node:fs";
 import path from "node:path";
-import { randomInt } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import {
   PASS_PLANS,
   DEFAULT_PASS_PLAN,
@@ -27,7 +27,8 @@ export const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4
 /** 파일을 통째로 바꿔 쓴다(임시 파일에 다 쓴 뒤 바꿔치기). 쓰다 멈춰도 반쯤 쓴 파일이 남지 않는다. */
 export function writeJsonAtomic(file, data) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
+  // 임시 파일 이름이 겹치지 않게 한다(Docker 컨테이너와 이 PC 의 프로세스 번호는 같을 수 있다)
+  const tmp = `${file}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
   const fd = fs.openSync(tmp, "w");
   try {
     fs.writeSync(fd, JSON.stringify(data, null, 1));
@@ -220,7 +221,7 @@ export function createPassStore(dir, { now = () => Date.now() } = {}) {
         .map((n) => read(n.slice(0, -5)))
         .filter(Boolean)
         .map((p) => ({ ...p, state: stateOf(p) }))
-        .sort((a, b) => b.issuedAt.localeCompare(a.issuedAt));
+        .sort((a, b) => String(b.issuedAt ?? "").localeCompare(String(a.issuedAt ?? "")));
     },
 
     /** 운영자용: 읽지 못하는 이용권 파일 이름(깨졌거나 비어 있는 파일). 손님에게는 "없는 코드"로 보인다. */

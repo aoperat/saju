@@ -1,0 +1,70 @@
+:root {
+  color-scheme: light;
+  --ink: #1d1a16;
+  --muted: #6b645a;
+  --line: #e4ddd2;
+  --paper: #fbf8f3;
+  --card: #ffffff;
+  --accent: #8a5a12;
+  --accent-ink: #ffffff;
+  --warn: #b4540b;
+  --warn-bg: #fff6ec;
+  --danger: #b3261e;
+  --ok: #2f6b3a;
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); line-height: 1.5; }
+.top {
+  position: sticky; top: 0; z-index: 1;
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--line);
+}
+.top h1 { font-size: 17px; margin: 0; flex: 1; min-width: 10em; }
+.updated { color: var(--muted); font-size: 13px; }
+main { max-width: 920px; margin: 0 auto; padding: 16px; }
+section { margin: 0 0 28px; }
+h2 { font-size: 16px; margin: 0 0 4px; display: flex; gap: 8px; align-items: baseline; }
+.count { color: var(--warn); font-size: 14px; }
+.hint { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+.list { display: grid; gap: 10px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+.card.warn { background: var(--warn-bg); border-color: #f1d3b3; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.label { font-size: 19px; letter-spacing: 0.02em; }
+.amount { font-weight: 600; }
+.meta { color: var(--muted); font-size: 13px; margin: 4px 0 0; }
+.notice { white-space: pre-wrap; margin: 6px 0 0; padding: 8px 10px; background: #fff; border: 1px dashed #e7c9a5; border-radius: 6px; font-size: 14px; overflow-wrap: anywhere; }
+.note { margin: 4px 0 0; font-size: 13px; overflow-wrap: anywhere; }
+.code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 15px; margin: 4px 0 0; overflow-wrap: anywhere; }
+.code.big { font-size: 22px; letter-spacing: 0.04em; margin: 4px 0 10px; }
+.empty { color: var(--muted); font-size: 14px; margin: 0; padding: 10px 0; }
+.actions { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; align-items: center; }
+button {
+  font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: #fff; color: var(--ink); cursor: pointer;
+}
+button:hover { border-color: var(--accent); }
+button:disabled { opacity: 0.5; cursor: progress; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+button.danger { color: var(--danger); }
+button.ghost { padding: 6px 10px; }
+input { font: inherit; font-size: 16px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); }
+input.days { width: 64px; }
+.search { width: 100%; margin-bottom: 10px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; display: grid; }
+.stat-title { color: var(--muted); font-size: 13px; }
+.stat strong { font-size: 20px; }
+.stat-sub { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.badge { font-size: 12px; padding: 2px 8px; border-radius: 99px; background: #eee7dc; }
+.pass.is-ok .badge { background: #e3f1e5; color: var(--ok); }
+.pass.is-revoked { opacity: 0.6; }
+.issue { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; align-items: end; margin-bottom: 10px; }
+.issue label { display: grid; gap: 4px; font-size: 13px; color: var(--muted); }
+.issue label.wide { grid-column: 1 / -1; }
+.issue input { width: 100%; }
+.login { max-width: 360px; margin: 48px auto; }
+.login form { display: grid; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.error { color: var(--danger); margin: 0; font-size: 14px; }
+.error.banner:not(:empty) { background: #fdecea; border: 1px solid #f3c0bb; border-radius: 8px; padding: 10px 12px; margin-bottom: 14px; }

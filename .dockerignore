@@ -1,0 +1,7 @@
+# 관리 페이지 이미지에 필요한 파일만 보낸다(고서 스캔·node_modules·.env·이용권 파일은 넣지 않는다)
+*
+!package.json
+!src/data/passPlans.js
+!server/pass/
+!admin/
+admin/Dockerfile
