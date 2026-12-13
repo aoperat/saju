@@ -456,6 +456,8 @@ export function createReportGate({
         try {
           bound = passes.bindReport(p.code, { chartKey, year });
         } catch {
+          // 모델은 이미 불렀다. 같은 고장이 되풀이돼도 비용이 끝없이 나가지 않게 실패로 센다
+          addFail(p.code);
           logError("bind_failed");
           return passError("bind_failed");
         }

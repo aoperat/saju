@@ -366,6 +366,9 @@ describe("리포트 창구", () => {
     expect(logs).toContain("bind_failed");
     expect(store.get(code)).toMatchObject({ used: 0 });
     expect(store.savedReport(code)).toBeNull();
+    // 묶기 실패도 실패 횟수에 들어가, 고장이 이어지면 모델을 끝없이 부르지 않는다
+    for (let i = 0; i < 10; i++) await gate.handle("k", request(), code);
+    expect((await gate.handle("k", request(), code)).status).toBe(429);
   });
 
   it("묶은 뒤 리포트 파일을 쓰다 실패하면 리포트는 주고, 같은 명식으로만 다시 만든다", async () => {
