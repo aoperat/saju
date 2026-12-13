@@ -1,0 +1,79 @@
+/* 이용권 칸과 안내 화면(이용권·환불·약관·개인정보). 색과 글꼴은 cosmos.css 의 값을 따른다. */
+
+/* --- 상담 입력칸 아래 이용권 칸 --- */
+.pz-box { display: flex; flex-direction: column; gap: 10px; font-size: 13px; color: var(--cz-mute, #8a8d8f); }
+.pz-box.is-wall, .pz-box.is-active { padding: 14px 16px; border-radius: 12px; border: 1px solid var(--cz-line, rgba(245, 198, 106, 0.16)); background: rgba(245, 198, 106, 0.05); }
+.pz-line { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; color: var(--cz-text, #ebe7dc); }
+.pz-line b { color: var(--cz-gold, #f5c66a); font-weight: 700; }
+.pz-wall { display: flex; flex-direction: column; gap: 8px; }
+.pz-wall b { font-size: 15px; color: var(--cz-gold-hi, #ffe2a3); }
+.pz-wall p { line-height: 1.7; color: var(--cz-text, #ebe7dc); }
+.pz-cta { align-self: flex-start; display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 10px; font-size: 14px; font-weight: 700; color: #1a1206; background: var(--cz-gold, #f5c66a); text-decoration: none; }
+.pz-cta:hover { background: var(--cz-gold-hi, #ffe2a3); }
+.pz-link { align-self: flex-start; padding: 6px 0; min-height: 32px; font-size: 12.5px; color: var(--cz-mute, #8a8d8f); background: none; border: 0; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.pz-link:hover { color: var(--cz-gold, #f5c66a); }
+.pz-ended { line-height: 1.7; color: #fca5a5; }
+.pz-form { display: flex; flex-direction: column; gap: 6px; }
+.pz-form label { font-size: 12px; color: var(--cz-mute, #8a8d8f); }
+.pz-row { display: flex; gap: 8px; }
+.pz-input { flex: 1 1 0; min-width: 0; height: 46px; padding: 0 12px; border-radius: 10px; font-family: var(--cz-mono, monospace); font-size: 16px; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255, 255, 255, 0.12); outline: none; }
+.pz-input::placeholder { color: #5b5e61; }
+.pz-input:focus { border-color: var(--cz-gold, #f5c66a); box-shadow: 0 0 0 3px rgba(245, 198, 106, 0.12); }
+.pz-apply { flex: 0 0 auto; height: 46px; padding: 0 16px; border-radius: 10px; font-size: 14px; color: var(--cz-gold, #f5c66a); background: transparent; border: 1px solid var(--cz-line, rgba(245, 198, 106, 0.16)); cursor: pointer; }
+.pz-apply:hover { background: rgba(245, 198, 106, 0.1); }
+.pz-apply:disabled { opacity: 0.4; cursor: not-allowed; }
+.pz-error { font-size: 12.5px; line-height: 1.6; color: #fca5a5; }
+
+/* --- 안내 화면: 앱 위에 덮는다 --- */
+.pz-overlay { position: fixed; inset: 0; z-index: 200; overflow-y: auto; -webkit-overflow-scrolling: touch; background: var(--cz-ink, #06080c); color: var(--cz-text, #ebe7dc); font-family: var(--cz-serif, serif); outline: none; }
+.pz-page { max-width: 760px; margin: 0 auto; padding: 0 22px 80px; }
+.pz-head { position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; gap: 10px; padding: 16px 0 12px; background: linear-gradient(var(--cz-ink, #06080c) 82%, transparent); }
+.pz-back { align-self: flex-start; min-height: 44px; padding: 0 14px; border-radius: 10px; font-size: 14px; color: var(--cz-gold, #f5c66a); background: transparent; border: 1px solid var(--cz-line, rgba(245, 198, 106, 0.16)); cursor: pointer; }
+.pz-back:hover { background: rgba(245, 198, 106, 0.1); }
+.pz-tabs { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; }
+.pz-tabs a { padding: 6px 0; color: var(--cz-mute, #8a8d8f); text-decoration: none; border-bottom: 1px solid transparent; }
+.pz-tabs a:hover { color: var(--cz-text, #ebe7dc); }
+.pz-tabs a[aria-current="page"] { color: var(--cz-gold, #f5c66a); border-bottom-color: var(--cz-gold, #f5c66a); }
+.pz-article { display: flex; flex-direction: column; gap: 14px; padding-top: 18px; font-size: 15px; line-height: 1.85; color: #cfccc3; overflow-wrap: anywhere; }
+.pz-article h2 { display: flex; align-items: baseline; gap: 12px; font-size: 24px; font-weight: 700; color: var(--cz-text, #ebe7dc); margin-bottom: 4px; }
+.pz-article h2 b { font-size: 30px; color: var(--cz-gold, #f5c66a); }
+.pz-article h3 { margin-top: 16px; font-size: 16px; font-weight: 700; color: var(--cz-gold-hi, #ffe2a3); }
+.pz-article ul, .pz-article ol { display: flex; flex-direction: column; gap: 6px; padding-left: 20px; }
+.pz-article ul { list-style: disc; }
+.pz-article ol { list-style: decimal; }
+.pz-article a { color: var(--cz-gold, #f5c66a); text-decoration: underline; text-underline-offset: 3px; }
+.pz-lead { font-size: 16px; color: var(--cz-text, #ebe7dc); }
+.pz-fine { font-size: 12.5px; color: #74777a; }
+.pz-note { padding: 14px 16px; border-radius: 12px; border: 1px dashed var(--cz-line, rgba(245, 198, 106, 0.16)); color: var(--cz-text, #ebe7dc); }
+.pz-plan { display: flex; flex-direction: column; gap: 6px; padding: 22px 22px 18px; border-radius: 16px; border: 1px solid var(--cz-line, rgba(245, 198, 106, 0.16)); background: linear-gradient(165deg, rgba(19, 22, 27, 0.9), rgba(9, 11, 14, 0.95)); }
+.pz-plan-name { font-size: 14px; letter-spacing: 0.08em; color: var(--cz-mute, #8a8d8f); }
+.pz-plan-price { font-size: 34px; font-weight: 800; line-height: 1.2; color: var(--cz-gold, #f5c66a); }
+.pz-bank { margin-top: 4px; padding: 10px 12px; border-radius: 10px; font-family: var(--cz-mono, monospace); font-size: 14px; color: var(--cz-text, #ebe7dc); background: rgba(255, 255, 255, 0.04); }
+.pz-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; font-size: 13.5px; }
+.pz-dl dt { color: var(--cz-mute, #8a8d8f); }
+.pz-dl dd { color: var(--cz-text, #ebe7dc); }
+.pz-table-wrap { overflow-x: auto; }
+.pz-table { width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13.5px; line-height: 1.7; }
+.pz-table th, .pz-table td { padding: 10px 12px; text-align: left; vertical-align: top; border: 1px solid rgba(255, 255, 255, 0.08); }
+.pz-table th { font-weight: 700; color: var(--cz-gold-hi, #ffe2a3); background: rgba(245, 198, 106, 0.05); white-space: nowrap; }
+
+/* --- 화면 맨 아래 --- */
+.pz-footer { position: relative; z-index: 1; display: flex; flex-direction: column; gap: 8px; padding: 28px 22px 40px; text-align: center; font-family: var(--cz-serif, serif); font-size: 12px; line-height: 1.7; color: #74777a; background: var(--cz-ink, #06080c); border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.pz-footer nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 18px; }
+.pz-footer a { padding: 8px 0; color: var(--cz-mute, #8a8d8f); text-decoration: none; }
+.pz-footer a:hover { color: var(--cz-gold, #f5c66a); }
+
+/* --- 이용권 신청 칸(이용권 안내 화면) --- */
+.pz-order { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 16px; border-radius: 14px; border: 1px solid var(--cz-line, rgba(245, 198, 106, 0.16)); background: rgba(245, 198, 106, 0.04); }
+.pz-order.is-paid { border-color: var(--cz-gold, #f5c66a); }
+.pz-order-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.pz-order-head b { font-size: 16px; color: var(--cz-gold-hi, #ffe2a3); }
+.pz-order-head span { font-family: var(--cz-mono, monospace); font-size: 12.5px; color: var(--cz-mute, #8a8d8f); }
+.pz-order-wait { padding: 10px 12px; border-radius: 10px; font-size: 13.5px; color: var(--cz-text, #ebe7dc); background: rgba(255, 255, 255, 0.04); }
+.pz-order-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pz-order-actions .pz-cta { border: 0; cursor: pointer; font-family: inherit; min-height: 46px; }
+.pz-order .pz-apply { align-self: flex-start; font-family: inherit; }
+.pz-code { padding: 14px 12px; border-radius: 10px; text-align: center; font-family: var(--cz-mono, monospace); font-size: clamp(17px, 5.4vw, 22px); letter-spacing: 0.06em; color: var(--cz-gold, #f5c66a); background: rgba(0, 0, 0, 0.35); user-select: all; overflow-wrap: anywhere; }
+.pz-input.is-name { font-family: inherit; letter-spacing: 0; text-transform: none; }
+.pz-order-name { font-family: var(--cz-mono, monospace); font-size: 17px; color: var(--cz-gold, #f5c66a); user-select: all; }
+.pz-link:disabled { opacity: 0.4; cursor: not-allowed; }

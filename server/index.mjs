@@ -14,6 +14,10 @@ import {
 } from "./reading/consult.js";
 import { createYearReportService, REPORT_MAX_BODY_BYTES } from "./reading/yearReport.js";
 import { createRateLimiter } from "./rateLimit.js";
+import { createPassStore } from "./pass/store.js";
+import { createPassDesk, passTryLimits } from "./pass/desk.js";
+import { createOrderStore } from "./pass/orders.js";
+import { createOrderApi, orderLimits, ORDER_MAX_BODY_BYTES } from "./pass/orderApi.js";
 import { readJsonBody } from "./readJsonBody.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -40,6 +44,7 @@ function loadEnvFiles() {
 const env = { ...loadEnvFiles(), ...process.env };
 // 저장 폴더는 서버를 어디서 실행하든 프로젝트 폴더 기준으로 잡는다
 if (env.READING_STORE_DIR) env.READING_STORE_DIR = path.resolve(ROOT, env.READING_STORE_DIR);
+if (env.PASS_STORE_DIR) env.PASS_STORE_DIR = path.resolve(ROOT, env.PASS_STORE_DIR);
 
 const PORT = Number(env.PORT || 8787);
 const HOST = env.HOST || "127.0.0.1";
@@ -54,7 +59,19 @@ const handleReading = createReadingService({ getEnv: () => env });
 const REPORT_PREVIEW = env.REPORT_PREVIEW === "1";
 const handleReport = createYearReportService({ getEnv: () => env });
 const consultLimiter = createRateLimiter(consultLimits(env));
-const consult = createConsultGate({ service: createConsultService({ getEnv: () => env }), limiter: consultLimiter });
+// 이용권: PASS_STORE_DIR 을 정했을 때만 받는다. 코드는 요청 헤더 X-Saju-Pass 로 온다.
+const passStore = env.PASS_STORE_DIR ? createPassStore(env.PASS_STORE_DIR) : null;
+const passes = createPassDesk({ store: passStore, tries: createRateLimiter(passTryLimits(env)) });
+// 이용권 주문: 손님이 신청하고, 입금이 확인되면 발급해 신청한 화면에 코드를 보여 준다.
+// 입금 통지 주소(/api/pass/deposit)는 PASS_DEPOSIT_SECRET 을 정했을 때만 연다.
+const orderApi = createOrderApi({
+  orders: passStore ? createOrderStore(env.PASS_STORE_DIR, { passes: passStore }) : null,
+  limiter: createRateLimiter(orderLimits(env)),
+  tries: createRateLimiter(passTryLimits(env)),
+  secret: env.PASS_DEPOSIT_SECRET || "",
+});
+const consult = createConsultGate({ service: createConsultService({ getEnv: () => env }), limiter: consultLimiter, passes });
+const passCodeOf = (req) => (typeof req.headers["x-saju-pass"] === "string" ? req.headers["x-saju-pass"] : undefined);
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
@@ -154,7 +171,7 @@ async function reportRoute(req, res) {
 async function consultRoute(req, res) {
   const key = clientKey(req);
   if (req.method === "GET") {
-    const out = consult.quota(key);
+    const out = consult.quota(key, passCodeOf(req));
     return sendJson(res, out.status, out.body);
   }
   if (req.method !== "POST") {
@@ -164,9 +181,24 @@ async function consultRoute(req, res) {
   const started = Date.now();
   const body = await readJsonBody(req, CONSULT_MAX_BODY_BYTES);
   if (!body) return badRequest(res);
-  const out = await consult.ask(key, body);
+  const out = await consult.ask(key, body, passCodeOf(req));
   const s = consultLimiter.stats();
-  log(`consult ${out.status}${out.status === 200 ? "" : ` ${out.body?.error?.code}`} ${Date.now() - started}ms today=${s.used}/${s.daily}`);
+  log(`consult ${out.status}${out.status === 200 ? "" : ` ${out.body?.error?.code}`}${out.paid ? " pass" : ""} ${Date.now() - started}ms today=${s.used}/${s.daily}`);
+  sendJson(res, out.status, out.body);
+}
+
+// 이용권 주문과 입금 통지. 기록에는 일어난 일의 종류만 남긴다(이름·주문번호·코드는 남기지 않는다).
+async function passRoute(req, res, url) {
+  const body = req.method === "POST" ? await readJsonBody(req, ORDER_MAX_BODY_BYTES) : null;
+  const header = req.headers["x-saju-deposit-key"];
+  const out = orderApi.handle({
+    method: req.method,
+    pathname: url.pathname,
+    body,
+    key: clientKey(req),
+    depositKey: typeof header === "string" ? header : undefined,
+  });
+  if (out.event) log(`pass ${out.event} ${out.status}`);
   sendJson(res, out.status, out.body);
 }
 
@@ -221,7 +253,8 @@ const server = http.createServer(async (req, res) => {
   res.setHeader("X-Frame-Options", "SAMEORIGIN");
   res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
   try {
-    const { pathname } = new URL(req.url, "http://localhost");
+    const url = new URL(req.url, "http://localhost");
+    const { pathname } = url;
     if (pathname === "/healthz") {
       const s = limiter.stats();
       return sendJson(res, 200, { ok: true, uptime: Math.round(process.uptime()), readingsToday: s.used, dailyLimit: s.daily });
@@ -229,6 +262,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/reading") return await readingRoute(req, res);
     if (pathname === "/api/consult") return await consultRoute(req, res);
     if (pathname === "/api/report") return await reportRoute(req, res);
+    if (pathname.startsWith("/api/pass/")) return await passRoute(req, res, url);
     if (pathname.startsWith("/api/")) return fail(res, 404, "not_found", "없는 주소입니다.");
     return staticRoute(req, res, pathname);
   } catch {
@@ -249,7 +283,9 @@ server.listen(PORT, HOST, () => {
   log(`  API 키 ${env.ANTHROPIC_API_KEY ? "있음" : "없음(풀이 불가)"} · 풀이 저장 ${env.READING_STORE_DIR ? "켬" : "끔"} · 접속 범위 ${HOST === "127.0.0.1" ? "이 PC 만" : HOST}`);
   log(`  풀이 제한: 접속 주소당 시간당 ${num(env.READING_LIMIT_PER_HOUR, 6)}회, 하루 전체 ${num(env.READING_DAILY_LIMIT, 100)}회`);
   log(`  한 해 리포트 미리보기 ${REPORT_PREVIEW ? "켬" : "끔"}`);
-  log(`  상담 제한: 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회`);
+  log(`  상담 제한(무료): 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회 · 이용권 ${passes.enabled ? "받음" : "안 받음"}`);
+  if (passes.enabled) log(`  이용권 신청 받음 · 입금 통지 주소 ${orderApi.depositOpen ? "켬" : "끔(운영자 명령으로 확인)"}`);
+  if (orderApi.secretTooShort) log("  PASS_DEPOSIT_SECRET 이 너무 짧아(32자 미만) 입금 통지 주소를 닫아 두었습니다.");
 });
 for (const sig of ["SIGINT", "SIGTERM"])
   process.on(sig, () => {

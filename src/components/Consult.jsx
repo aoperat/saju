@@ -3,6 +3,8 @@ import { CONSULT_TOPICS, CONSULT_LIMITS, PARTNER_RELATIONS, mentionsMatch } from
 import { toPartnerRequest, toReadingRequest } from "../saju/readingRequest.js";
 import { formToInput, todayKst } from "../saju/report.js";
 import { computeChart, bornInSummerTime, SUPPORTED_YEARS } from "../saju/chart.js";
+import PassBox from "./PassBox.jsx";
+import { loadPassCode, savePassCode, passHeaders, passDay, PASS_EVENT } from "../saju/passClient.js";
 import "./motion/cosmos.css";
 
 // 철학관식 상담: 추천 질문 또는 직접 쓴 질문을 보내면 /api/consult 가 풀이로 답한다.
@@ -11,9 +13,15 @@ import "./motion/cosmos.css";
 const ENDPOINT = "/api/consult";
 const LIMIT_CODES = ["consult_limit", "daily_limit"];
 
+// passes: 서버가 이용권을 받는지, pass: 보낸 이용권 코드의 상태(없으면 null)
 const toQuota = (q) =>
   q && typeof q === "object"
-    ? { remaining: Number.isFinite(q.remaining) ? q.remaining : null, limit: Number.isFinite(q.limit) ? q.limit : null }
+    ? {
+        remaining: Number.isFinite(q.remaining) ? q.remaining : null,
+        limit: Number.isFinite(q.limit) ? q.limit : null,
+        passes: q.passes === true,
+        pass: q.pass && typeof q.pass === "object" && typeof q.pass.state === "string" ? q.pass : null,
+      }
     : null;
 
 /** 앞선 답변을 서버에 되돌려 보낼 때의 글: 한 줄 답 + 풀이 + 되묻기 */
@@ -356,6 +364,9 @@ const Consult = ({ chart }) => {
   const [locked, setLocked] = useState(false); // 오늘 한도 초과
   const [quota, setQuota] = useState(null);
   const [threads, setThreads] = useState([]); // 잠시 덮어 둔 다른 주제의 대화. 지금 보는 대화는 여기에 없다.
+  // 이 기기에 둔 이용권 코드. 요청을 보낼 때와 응답을 받을 때의 값을 견주어야 해서 ref 로 둔다.
+  const passRef = useRef(undefined);
+  if (passRef.current === undefined) passRef.current = loadPassCode();
   const [partner, setPartner] = useState(null); // {request: {pillars, uncertaintyCodes}, label}
   const [relation, setRelation] = useState(null); // 두 사람의 사이(고르지 않아도 된다)
   const [editPartner, setEditPartner] = useState(false);
@@ -377,7 +388,74 @@ const Consult = ({ chart }) => {
   const applyQuota = useCallback((q) => {
     const next = toQuota(q);
     if (next) setQuota(next);
+    return next;
   }, []);
+
+  const setPass = useCallback((code) => {
+    passRef.current = code;
+    savePassCode(code);
+  }, []);
+
+  // 서버 응답의 남은 횟수는 그 요청을 보낼 때의 코드가 지금도 같을 때만 반영한다.
+  // (답을 기다리는 사이 코드를 넣거나 지웠으면, 늦게 온 옛 응답이 새 상태를 덮어쓰지 않게)
+  const takeQuota = useCallback(
+    (q, sentCode) => {
+      if (sentCode !== passRef.current) return false;
+      const next = applyQuota(q);
+      // 서버가 모르는 코드는 더 보내지 않는다(틀린 코드 횟수를 계속 쓰지 않게). 안내 문구는 화면에 남는다.
+      if (sentCode && next?.pass?.state === "unknown") setPass(null);
+      return true;
+    },
+    [applyQuota, setPass]
+  );
+
+  // 이용권 코드 확인: 쓸 수 있는 코드면 이 기기에 두고, 막혀 있던 입력을 다시 연다
+  const applyPass = useCallback(
+    async (code) => {
+      try {
+        const res = await fetch(ENDPOINT, { headers: passHeaders(code) });
+        const json = await res.json();
+        const next = json?.ok ? toQuota(json.quota) : null;
+        if (next?.pass?.state !== "ok") return { ok: false, state: next?.pass?.state };
+        setPass(code);
+        setQuota(next);
+        setLocked(false);
+        setError("");
+        return { ok: true };
+      } catch {
+        return { ok: false };
+      }
+    },
+    [setPass]
+  );
+  const forgetPass = useCallback(() => {
+    setPass(null);
+    // 무료 횟수 기준으로 다시 불러온다
+    fetch(ENDPOINT)
+      .then((r) => r.json())
+      .then((j) => j?.ok && takeQuota(j.quota, null))
+      .catch(() => {});
+  }, [setPass, takeQuota]);
+
+  // 이용권 안내 화면에서 방금 발급받은 코드가 이 기기에 들어왔으면 바로 적용한다
+  useEffect(() => {
+    const onPass = () => {
+      const code = loadPassCode();
+      if (code && code !== passRef.current) applyPass(code);
+    };
+    // 다른 탭에서 넣거나 지운 코드도 따라간다(storage 이벤트는 다른 탭에서 바꿨을 때만 온다)
+    const onStorage = (e) => {
+      if (e.key !== "saju_pass_v1") return;
+      if (loadPassCode()) onPass();
+      else if (passRef.current) forgetPass();
+    };
+    window.addEventListener(PASS_EVENT, onPass);
+    window.addEventListener("storage", onStorage);
+    return () => {
+      window.removeEventListener(PASS_EVENT, onPass);
+      window.removeEventListener("storage", onStorage);
+    };
+  }, [applyPass, forgetPass]);
 
   // 구역이 처음 보일 때 남은 횟수를 한 번 불러온다. 실패하면 횟수 표시는 숨긴다.
   useEffect(() => {
@@ -387,9 +465,10 @@ const Consult = ({ chart }) => {
     const load = () => {
       if (done) return;
       done = true;
-      fetch(ENDPOINT, { signal: ctrl.signal })
+      const sentCode = passRef.current;
+      fetch(ENDPOINT, { signal: ctrl.signal, headers: passHeaders(sentCode) })
         .then((r) => r.json())
-        .then((j) => j?.ok && applyQuota(j.quota))
+        .then((j) => j?.ok && takeQuota(j.quota, sentCode))
         .catch(() => {});
     };
     if (!root || typeof IntersectionObserver === "undefined") {
@@ -410,7 +489,7 @@ const Consult = ({ chart }) => {
       io.disconnect();
       ctrl.abort();
     };
-  }, [applyQuota]);
+  }, [takeQuota]);
 
   // 화면을 떠나거나 명식이 바뀌면(key 가 달라져 다시 만들어진다) 진행 중인 요청을 버린다
   useEffect(() => () => abortRef.current?.abort(), []);
@@ -496,10 +575,11 @@ const Consult = ({ chart }) => {
       setError(message);
     };
 
+    const sentCode = passRef.current;
     try {
       const res = await fetch(ENDPOINT, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...passHeaders(sentCode) },
         signal: ctrl.signal,
         body: JSON.stringify({
           chart: toReadingRequest(chart, todayKst()),
@@ -510,11 +590,12 @@ const Consult = ({ chart }) => {
         }),
       });
       const json = await res.json().catch(() => null);
-      if (json?.quota) applyQuota(json.quota);
+      // 기다리는 사이 이용권 코드를 넣거나 지웠으면 이 응답의 횟수·잠금은 옛 상태라 반영하지 않는다
+      const fresh = json?.quota ? takeQuota(json.quota, sentCode) : sentCode === passRef.current;
 
       if (!res.ok || !json?.ok || !json.reply) {
         const code = json?.error?.code;
-        if (res.status === 429 && LIMIT_CODES.includes(code)) setLocked(true);
+        if (fresh && res.status === 429 && LIMIT_CODES.includes(code)) setLocked(true);
         fail(json?.error?.message || "답을 받지 못했습니다. 잠시 뒤에 다시 보내 주세요.");
         return;
       }
@@ -834,7 +915,11 @@ const Consult = ({ chart }) => {
         <div className="rz-ask-meta">
           <span className="rz-ask-count">{text.length}/{CONSULT_LIMITS.questionChars}</span>
           {quota && quota.remaining != null && (
-            <span className="rz-ask-quota">오늘 남은 질문 {quota.remaining}번</span>
+            <span className="rz-ask-quota">
+              {quota.pass?.state === "ok"
+                ? `이용권 남은 질문 ${quota.remaining}번${quota.pass.expiresAt ? ` · ${passDay(quota.pass.expiresAt)}까지` : ""}`
+                : `오늘 남은 질문 ${quota.remaining}번`}
+            </span>
           )}
           {started && (
             <button type="button" className="rz-ask-mini" onClick={switchTopic}>
@@ -842,6 +927,7 @@ const Consult = ({ chart }) => {
             </button>
           )}
         </div>
+        {quota?.passes && <PassBox pass={quota.pass} noLeft={noLeft} onApply={applyPass} onForget={forgetPass} />}
         <p className="rz-fine">
           질문은 풀이를 만드는 데만 쓰고 저장하지 않습니다. 이름·연락처 같은 개인정보는 적지 마세요.
         </p>

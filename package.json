@@ -10,6 +10,7 @@
     "test": "vitest run",
     "build:sources": "node scripts/build-reading-index.mjs",
     "serve": "node server/index.mjs",
+    "pass": "node scripts/pass.mjs",
     "start": "vite build && node server/index.mjs"
   },
   "dependencies": {

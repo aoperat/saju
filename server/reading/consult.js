@@ -480,27 +480,70 @@ export function createConsultService({
  *   (세지 않으면 그런 질문만 되풀이해 한도 없이 비용을 쓰게 할 수 있다.)
  * @param {object} deps
  * @param {ReturnType<typeof createConsultService>} deps.service
- * @param {ReturnType<import("../rateLimit.js").createRateLimiter>} deps.limiter 접속 주소당 하루 횟수 + 하루 전체 상한
+ * @param {ReturnType<import("../rateLimit.js").createRateLimiter>} deps.limiter 접속 주소당 하루 횟수 + 하루 전체 상한(무료 제공분)
+ * @param {ReturnType<import("../pass/desk.js").createPassDesk>|null} [deps.passes] 이용권 창구. 없으면 무료 횟수만 쓴다.
+ *
+ * 이용권: 손님이 보낸 코드가 쓸 수 있는 이용권이면 무료 횟수 대신 이용권에서 한 번을 깎는다.
+ * 돈을 낸 횟수이므로 접속 주소당 제한과 하루 전체 상한은 따지지 않는다.
+ * 이용권은 답이 정상으로 나온 질문만 센다(안내 화면에 그렇게 적었다). 무료 횟수는 비용이 든 요청을 센다.
  */
-export function createConsultGate({ service, limiter }) {
-  const quota = (key) => ({ remaining: Math.min(limiter.remaining(key), limiter.dailyLeft()), limit: limiter.perKey });
-  const fail = (key, status, code, message) => {
+export function createConsultGate({ service, limiter, passes = null }) {
+  // passes: true 는 이 서버가 이용권을 받는다는 표시다(화면이 코드 입력칸을 보일지 정한다)
+  const open = passes?.enabled ? { passes: true } : {};
+  const free = (key) => ({ remaining: Math.min(limiter.remaining(key), limiter.dailyLeft()), limit: limiter.perKey, ...open });
+  // 화면에 알려 줄 이용권 상태. 코드 자체는 돌려보내지 않는다.
+  const passView = (p) =>
+    p.code ? { state: p.state, left: p.left, questions: p.questions, days: p.days, expiresAt: p.expiresAt } : { state: p.state };
+  // 쓸 수 있는 이용권이 있으면 그 남은 횟수가, 없으면 무료 횟수가 "남은 횟수"다
+  const quota = (key, p = null) => {
+    if (p?.state === "ok") return { remaining: p.left, limit: p.questions, ...open, pass: passView(p) };
+    return { ...free(key), ...(p ? { pass: passView(p) } : {}) };
+  };
+  const fail = (key, p, status, code, message) => {
     const out = err(status, code, message);
-    out.body.quota = quota(key);
+    out.body.quota = quota(key, p);
     return out;
   };
+  const check = (key, passCode) => passes?.check(key, passCode) ?? null;
   return {
-    /** 남은 횟수만 알려 준다 */
-    quota: (key) => ({ status: 200, body: { ok: true, quota: quota(key) } }),
-    async ask(key, body) {
+    /** 남은 횟수만 알려 준다. 이용권 코드를 함께 보내면 그 상태도 알려 준다. */
+    quota: (key, passCode) => ({ status: 200, body: { ok: true, quota: quota(key, check(key, passCode)) } }),
+    async ask(key, body, passCode) {
+      let p = check(key, passCode);
       const req = service.validate(body);
-      if (!req) return fail(key, 400, "invalid_request", "요청 형식이 올바르지 않습니다.");
+      if (!req) return fail(key, p, 400, "invalid_request", "요청 형식이 올바르지 않습니다.");
+
+      if (p?.state === "ok" && passes.take(p.code)) {
+        const refresh = () => ({ ...passes.look(p.code), code: p.code });
+        // 되돌리다 실패해도(파일을 못 쓰는 등) 이미 만든 응답은 그대로 보낸다. 기록에는 종류만 남긴다.
+        const giveBack = (opts) => {
+          try {
+            return passes.giveBack(p.code, opts);
+          } catch {
+            console.error("[pass] give_back_failed");
+            return false;
+          }
+        };
+        let out;
+        try {
+          out = await service.answer(req);
+        } catch (e) {
+          giveBack();
+          throw e;
+        }
+        // 답을 못 만든 질문은 돌려준다. 비용이 든 실패(거절·형식 오류·시간 초과)도 돌려주되 이용권마다 한도가 있다.
+        const charged = out.status === 200 || !giveBack({ waive: !!out.billed });
+        return { status: out.status, body: { ...out.body, quota: quota(key, refresh()) }, paid: charged };
+      }
+      // 확인과 차감 사이에 다 써 버렸으면 지금 상태를 다시 읽고 무료 횟수로 넘어간다
+      if (p?.state === "ok") p = { ...passes.look(p.code), code: p.code };
+
       // 모델을 부르기 전에 자리를 먼저 잡는다(동시에 여러 번 보내 한도를 넘기지 못하게)
       if (!limiter.take(key))
-        return fail(key, 429, "consult_limit", "오늘 물어볼 수 있는 횟수를 다 썼습니다. 내일 다시 찾아 주세요.");
+        return fail(key, p, 429, "consult_limit", "오늘 물어볼 수 있는 횟수를 다 썼습니다. 내일 다시 찾아 주세요.");
       if (!limiter.reserveDaily()) {
         limiter.release(key);
-        return fail(key, 429, "daily_limit", "오늘 준비한 상담이 모두 찼습니다. 내일 다시 찾아 주세요.");
+        return fail(key, p, 429, "daily_limit", "오늘 준비한 상담이 모두 찼습니다. 내일 다시 찾아 주세요.");
       }
       const giveBack = () => {
         limiter.release(key);
@@ -514,7 +557,7 @@ export function createConsultGate({ service, limiter }) {
         throw e;
       }
       if (!out.billed) giveBack();
-      return { status: out.status, body: { ...out.body, quota: quota(key) } };
+      return { status: out.status, body: { ...out.body, quota: quota(key, p) } };
     },
   };
 }

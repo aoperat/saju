@@ -1,0 +1,318 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { BUSINESS } from "../data/business.js";
+import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon } from "../data/passPlans.js";
+import { loadOrder, saveOrder, ordersOpen, createOrder, fetchOrder, cancelOrder, orderDeadline, passUsable } from "../saju/orderClient.js";
+import { loadPassCode, savePassCode, PASS_EVENT } from "../saju/passClient.js";
+import { closeInfo } from "../pages/route.js";
+import "./pass.css";
+
+const POLL_MS = 5000;
+const plan = PASS_PLANS[DEFAULT_PASS_PLAN];
+// "홍길동37로", "홍길동23으로": 끝 글자를 읽었을 때 받침이 있으면(ㄹ 받침은 빼고) "으로"
+const eulo = (word) => {
+  const last = String(word).slice(-1);
+  if (/\d/.test(last)) return "036".includes(last) ? "으로" : "로";
+  const n = last.charCodeAt(0) - 0xac00;
+  if (n < 0 || n > 11171) return "(으)로";
+  return n % 28 === 0 || n % 28 === 8 ? "로" : "으로";
+};
+const bankLine = BUSINESS.bank.account
+  ? `${BUSINESS.bank.name} ${BUSINESS.bank.account} · 예금주 ${BUSINESS.bank.holder}`
+  : "(입금 계좌를 아직 넣지 않았습니다)";
+
+/**
+ * 이용권 신청 칸. 입금자 이름을 넣고 신청하면 계좌와 금액을 보여 주고,
+ * 입금이 확인되면 이 자리에 코드가 나타난다(이 기기에는 바로 넣어 둔다).
+ * @param {object} p
+ * @param {import("react").ReactNode} p.manual 서버가 화면 신청을 받지 않을 때 보여 줄 안내
+ */
+const BuyBox = ({ manual }) => {
+  // checking: 확인 중 · manual: 화면 신청을 받지 않는 서버 · form: 신청 전 · order: 주문이 있음 · retry: 주문은 있는데 상태를 못 불러옴
+  const [mode, setMode] = useState("checking");
+  const [order, setOrder] = useState(null); // 서버가 알려 준 주문 상태
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  // 발급된 코드와 이 기기의 관계. this: 이 코드를 쓰는 중 · other: 다른 이용권을 쓰는 중 · none: 넣은 코드가 없음
+  const [device, setDevice] = useState("none");
+  const [copied, setCopied] = useState(false);
+  const alive = useRef(true);
+  const missing = useRef(0); // 서버가 "그런 주문 없음"이라고 연달아 답한 횟수
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const putOnDevice = useCallback((code) => {
+    savePassCode(code);
+    window.dispatchEvent(new Event(PASS_EVENT));
+    setDevice("this");
+  }, []);
+
+  // 발급된 코드는 처음 확인한 그때 한 번만 이 기기에 넣는다.
+  // (손님이 나중에 코드를 지웠는데 이 화면을 다시 열었다고 도로 넣지 않는다.)
+  // 이미 쓰고 있는 다른 이용권이 있으면 덮어쓰지 않는다. 다 썼거나 기한이 지난 이용권이면 새 코드로 바꾼다.
+  const settle = useCallback(async (next) => {
+    setOrder(next);
+    setMode("order");
+    if (next.status !== "paid" || !next.code) return;
+    const isFirst = () => {
+      const saved = loadOrder();
+      return !!saved && saved.id === next.id && !saved.seen;
+    };
+    const held = loadPassCode();
+    const dead = isFirst() && !!held && held !== next.code && !(await passUsable(held));
+    // 기다리는 사이 이 화면을 닫았어도 "한 번 넣어 두기"는 끝낸다(화면 상태만 건드리지 않는다)
+    let mine = loadPassCode();
+    if (dead && mine === held) mine = null;
+    if (isFirst()) {
+      saveOrder({ ...loadOrder(), seen: true });
+      if (!mine) {
+        savePassCode(next.code);
+        window.dispatchEvent(new Event(PASS_EVENT));
+        mine = next.code;
+      }
+    }
+    if (!alive.current) return;
+    setDevice(mine === next.code ? "this" : mine ? "other" : "none");
+  }, []);
+
+  const refresh = useCallback(async () => {
+    const saved = loadOrder();
+    if (!saved) return;
+    const out = await fetchOrder(saved).catch(() => null);
+    // 기다리는 사이 취소했거나 새로 신청했으면 늦게 온 응답은 버린다
+    if (!alive.current || loadOrder()?.id !== saved.id) return;
+    if (out?.order) {
+      missing.current = 0;
+      return settle(out.order);
+    }
+    if (out?.error?.code === "no_order" && ++missing.current >= 2) {
+      // 서버가 두 번 연달아 모르는 주문이라고 하면 처음부터 다시 신청하게 한다
+      missing.current = 0;
+      saveOrder(null);
+      setOrder(null);
+      return setMode("form");
+    }
+    // 상태를 불러오지 못했다. 주문은 그대로 두고 계속 다시 확인한다.
+    setMode((m) => (m === "checking" ? "retry" : m));
+  }, [settle]);
+
+  // 처음: 진행 중인 주문이 있으면 그 상태를, 없으면 이 서버가 신청을 받는지 확인한다
+  useEffect(() => {
+    let stop = false;
+    (async () => {
+      const open = await ordersOpen().catch(() => false);
+      if (stop) return;
+      if (!open) return setMode("manual");
+      if (loadOrder()) await refresh();
+      if (!stop && !loadOrder()) setMode("form");
+    })();
+    return () => {
+      stop = true;
+    };
+  }, [refresh]);
+
+  // 입금을 기다리는 동안 몇 초마다 확인한다(화면을 보고 있을 때만)
+  const waiting = mode === "retry" || (mode === "order" && order?.status === "waiting");
+  useEffect(() => {
+    if (!waiting) return;
+    const tick = () => !document.hidden && refresh();
+    const timer = setInterval(tick, POLL_MS);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [waiting, refresh]);
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setBusy(true);
+    setMessage("");
+    try {
+      const out = await createOrder(name);
+      if (out.order?.key) {
+        saveOrder(out.order);
+        setName("");
+        settle(out.order);
+      } else setMessage(out.error?.message ?? "신청하지 못했습니다. 잠시 뒤에 다시 해 주세요.");
+    } catch {
+      setMessage("신청하지 못했습니다. 잠시 뒤에 다시 해 주세요.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const reset = () => {
+    saveOrder(null);
+    setOrder(null);
+    setMessage("");
+    setCopied(false);
+    setMode("form");
+  };
+  const cancel = async () => {
+    const saved = loadOrder();
+    if (!saved) return reset();
+    setBusy(true);
+    const out = await cancelOrder(saved).catch(() => null);
+    setBusy(false);
+    if (!alive.current) return;
+    // 취소를 누르는 사이 입금이 확인됐으면 취소되지 않는다. 발급된 코드를 그대로 보여 준다.
+    if (out?.order && out.order.status !== "canceled") return settle(out.order);
+    if (out?.order || out?.error?.code === "no_order") return reset();
+    setMessage("취소하지 못했습니다. 잠시 뒤에 다시 해 주세요.");
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(order.code);
+      setCopied(true);
+      setMessage("");
+    } catch {
+      setCopied(false);
+      setMessage("복사하지 못했습니다. 코드를 직접 적어 두세요.");
+    }
+  };
+
+  if (mode === "checking") return <p className="pz-fine" role="status">구매 방법을 확인하고 있습니다…</p>;
+  if (mode === "manual") return manual;
+  if (mode === "retry")
+    return (
+      <div className="pz-order">
+        <p className="pz-order-wait" role="status">
+          신청 내역을 불러오지 못했습니다. 다시 확인하고 있습니다. 신청은 그대로 남아 있습니다.
+        </p>
+      </div>
+    );
+
+  if (mode === "form")
+    return (
+      <form className="pz-order" onSubmit={submit}>
+        <ol className="pz-steps">
+          <li>이름을 적고 신청하면 입금할 때 쓸 이름(적은 이름 뒤에 숫자 두 자리)을 알려 드립니다.</li>
+          <li>안내하는 계좌로, 보내는 사람 이름을 그 이름으로 바꿔 {formatWon(plan.price)}을 보냅니다.</li>
+          <li>입금이 확인되면 이 화면에 이용권 코드가 나타나고, 이 기기에서는 바로 쓸 수 있습니다.</li>
+        </ol>
+        <div className="pz-form">
+          <label htmlFor="pz-depositor">이름</label>
+          <div className="pz-row">
+            <input
+              id="pz-depositor"
+              className="pz-input is-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="예: 홍길동"
+              autoComplete="off"
+              maxLength={5}
+              aria-invalid={message ? true : undefined}
+              aria-describedby={message ? "pz-order-error" : undefined}
+            />
+            <button type="submit" className="pz-apply" disabled={busy || name.trim().length < 2}>
+              {busy ? "신청 중" : "신청하기"}
+            </button>
+          </div>
+          {message && (
+            <p className="pz-error" id="pz-order-error" role="alert">
+              {message}
+            </p>
+          )}
+          <p className="pz-fine">이름은 입금을 확인하는 데만 씁니다. 연락처는 받지 않습니다.</p>
+        </div>
+      </form>
+    );
+
+  if (order.status === "paid")
+    return (
+      <div className="pz-order is-paid" role="status">
+        <p className="pz-order-head">
+          <b>이용권이 발급되었습니다</b>
+          <span>주문번호 {order.id}</span>
+        </p>
+        <p className="pz-code">{order.code}</p>
+        <div className="pz-order-actions">
+          <button type="button" className="pz-apply" onClick={copy}>
+            {copied ? "복사했습니다" : "코드 복사"}
+          </button>
+          <button type="button" className="pz-cta" onClick={closeInfo}>
+            상담으로 돌아가기
+          </button>
+        </div>
+        {message && (
+          <p className="pz-error" role="alert">
+            {message}
+          </p>
+        )}
+        <p>
+          {device === "this"
+            ? "이 기기에는 이미 넣어 두었습니다. 다른 기기에서도 쓰려면 이 코드를 적어 두세요."
+            : device === "other"
+              ? "이 기기에는 쓰고 있는 다른 이용권이 있어 그대로 두었습니다. 이 코드를 적어 두었다가, 상담 칸에서 지금 이용권을 지운 뒤 넣어 주세요."
+              : "이 기기에는 넣어 둔 이용권이 없습니다. 아래를 누르면 이 코드를 이 기기에서 씁니다."}
+        </p>
+        {device === "none" && (
+          <button type="button" className="pz-apply" onClick={() => putOnDevice(order.code)}>
+            이 기기에서 쓰기
+          </button>
+        )}
+        <button type="button" className="pz-link" onClick={reset}>
+          코드를 적어 두었습니다 · 이 안내 닫기
+        </button>
+      </div>
+    );
+
+  if (order.status === "waiting")
+    return (
+      <div className="pz-order">
+        <p className="pz-order-head">
+          <b>입금을 기다리고 있습니다</b>
+          <span>주문번호 {order.id}</span>
+        </p>
+        <dl className="pz-dl">
+          <dt>보낼 곳</dt>
+          <dd>{bankLine}</dd>
+          <dt>금액</dt>
+          <dd>{formatWon(order.amount)}</dd>
+          <dt>보내는 사람 이름</dt>
+          <dd>
+            <b className="pz-order-name">{order.depositor}</b>
+          </dd>
+          <dt>입금 기한</dt>
+          <dd>{orderDeadline(order.expiresAt)}까지</dd>
+        </dl>
+        <p className="pz-order-wait" role="status">
+          입금 확인을 기다리는 중입니다. 확인되면 이 자리에 코드가 나타납니다.
+        </p>
+        <p className="pz-fine">
+          이체할 때 "받는 분에게 표시"(보내는 사람 이름)를 꼭 <b>{order.depositor}</b>
+          {eulo(order.depositor)} 바꿔 주세요. 숫자까지 같아야 바로 확인됩니다.
+          이름을 바꾸지 못하고 보냈다면 확인이 늦어질 수 있습니다. 이 화면을 닫아도 같은 기기로 다시 들어오면 이어서 볼 수 있습니다.
+        </p>
+        {message && (
+          <p className="pz-error" role="alert">
+            {message}
+          </p>
+        )}
+        <button type="button" className="pz-link" onClick={cancel} disabled={busy}>
+          신청 취소
+        </button>
+      </div>
+    );
+
+  // 기한이 지났거나 취소된 주문
+  return (
+    <div className="pz-order">
+      <p className="pz-order-head">
+        <b>{order.status === "expired" ? "입금 기한이 지났습니다" : "취소된 신청입니다"}</b>
+        <span>주문번호 {order.id}</span>
+      </p>
+      {order.status === "expired" && <p>이미 입금하셨다면 주문번호를 알려 주세요. 확인한 뒤 발급해 드립니다.</p>}
+      <button type="button" className="pz-apply" onClick={reset}>
+        다시 신청하기
+      </button>
+    </div>
+  );
+};
+
+export default BuyBox;

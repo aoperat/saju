@@ -50,3 +50,6 @@ lerna-debug.log*
 
 # 고서 스캔 원본(크다 — 저장소에 넣지 않는다. 목록은 reference/scans/catalog.json)
 reference/scans/*.pdf
+
+# 이용권·주문 파일(코드, 입금자 이름이 들어 있다)
+.data/

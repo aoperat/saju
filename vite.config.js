@@ -8,7 +8,7 @@ function readingApiDev(mode) {
     name: "saju-reading-api-dev",
     apply: "serve",
     configureServer(server) {
-      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_", "REPORT_"]);
+      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_", "REPORT_", "PASS_"]);
       const getEnv = () => ({ ...fileEnv, ...process.env });
       const send = (res, status, body) => {
         res.statusCode = status;
@@ -50,24 +50,68 @@ function readingApiDev(mode) {
       });
 
       // 횟수 제한은 개발 서버가 켜져 있는 동안 유지한다(코드를 고쳐 모듈을 다시 읽어도 초기화되지 않게 여기서 한 번만 만든다)
-      let consultLimiter;
+      // 첫 요청이 겹쳐도 한 번만 만든다
+      let consultSetup;
+      const setupConsult = () =>
+        (consultSetup ??= (async () => {
+          const { createOrderStore } = await server.ssrLoadModule("/server/pass/orders.js");
+          const { createOrderApi, orderLimits } = await server.ssrLoadModule("/server/pass/orderApi.js");
+          const { consultLimits } = await server.ssrLoadModule("/server/reading/consult.js");
+          const { createRateLimiter } = await server.ssrLoadModule("/server/rateLimit.js");
+          // 이용권도 운영 서버와 같은 코드로 받는다(PASS_STORE_DIR 을 정했을 때만)
+          const { createPassStore } = await server.ssrLoadModule("/server/pass/store.js");
+          const { createPassDesk, passTryLimits } = await server.ssrLoadModule("/server/pass/desk.js");
+          const dir = getEnv().PASS_STORE_DIR;
+          const store = dir ? createPassStore(dir) : null;
+          return {
+            consultLimiter: createRateLimiter(consultLimits(getEnv())),
+            passes: createPassDesk({ store, tries: createRateLimiter(passTryLimits(getEnv())) }),
+            orderApi: createOrderApi({
+              orders: store ? createOrderStore(dir, { passes: store }) : null,
+              limiter: createRateLimiter(orderLimits(getEnv())),
+              tries: createRateLimiter(passTryLimits(getEnv())),
+              secret: getEnv().PASS_DEPOSIT_SECRET || "",
+            }),
+          };
+        })().catch((e) => {
+          consultSetup = undefined; // 만들다 실패했으면 다음 요청에서 다시 해 본다
+          throw e;
+        }));
+
+      // 이용권 주문과 입금 통지(운영 서버와 같은 코드)
+      server.middlewares.use("/api/pass", async (req, res) => {
+        try {
+          const { orderApi } = await setupConsult();
+          const { ORDER_MAX_BODY_BYTES } = await server.ssrLoadModule("/server/pass/orderApi.js");
+          const url = new URL(req.originalUrl || req.url, "http://localhost");
+          const header = req.headers["x-saju-deposit-key"];
+          const out = orderApi.handle({
+            method: req.method,
+            pathname: url.pathname,
+            body: req.method === "POST" ? await readBody(req, ORDER_MAX_BODY_BYTES) : null,
+            key: req.socket.remoteAddress || "unknown",
+            depositKey: typeof header === "string" ? header : undefined,
+          });
+          send(res, out.status, out.body);
+        } catch {
+          fail(res, 500, "server", "이용권 서버 오류입니다.");
+        }
+      });
       server.middlewares.use("/api/consult", async (req, res) => {
         if (req.method !== "GET" && req.method !== "POST") return fail(res, 405, "method", "GET, POST 만 지원합니다.");
         try {
-          const { createConsultService, createConsultGate, consultLimits, CONSULT_MAX_BODY_BYTES } =
+          const { createConsultService, createConsultGate, CONSULT_MAX_BODY_BYTES } =
             await server.ssrLoadModule("/server/reading/consult.js");
-          if (!consultLimiter) {
-            const { createRateLimiter } = await server.ssrLoadModule("/server/rateLimit.js");
-            consultLimiter = createRateLimiter(consultLimits(getEnv()));
-          }
-          const gate = createConsultGate({ service: createConsultService({ getEnv }), limiter: consultLimiter });
+          const { consultLimiter, passes } = await setupConsult();
+          const gate = createConsultGate({ service: createConsultService({ getEnv }), limiter: consultLimiter, passes });
+          const passCode = typeof req.headers["x-saju-pass"] === "string" ? req.headers["x-saju-pass"] : undefined;
           const key = req.socket.remoteAddress || "unknown";
           let out;
-          if (req.method === "GET") out = gate.quota(key);
+          if (req.method === "GET") out = gate.quota(key, passCode);
           else {
             const body = await readBody(req, CONSULT_MAX_BODY_BYTES);
             if (!body) return bad(res);
-            out = await gate.ask(key, body);
+            out = await gate.ask(key, body, passCode);
           }
           send(res, out.status, out.body);
         } catch {
