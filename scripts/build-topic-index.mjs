@@ -1,7 +1,7 @@
 // 상담(주제별 질문)에 쓸 원전 구절 색인을 만든다.
 //   node scripts/build-topic-index.mjs [원문 폴더]
 // 원문 폴더(기본값 reference/text): catalog.json 과 ditiansui.txt · ditiansui-chanwei.txt · sanming-NN.txt,
-//   그리고 scripts/assemble-ocr.mjs 가 스캔 판독 결과로 만든 zhenquan-1926.txt · shenfeng-1926-j1-3.txt · shenfeng-1926-j4-6.txt · yuanhai-1926-j1-3.txt · yuanhai-1926-j4-5.txt 가 들어 있는 곳
+//   그리고 scripts/assemble-ocr.mjs 가 스캔 판독 결과로 만든 zhenquan-1926.txt · shenfeng-1926-j1-3.txt · shenfeng-1926-j4-6.txt · yuanhai-1926-j1-3.txt · yuanhai-1926-j4-5.txt · yueyan-1933.txt 가 들어 있는 곳
 // 결과: server/reading/topicPassages.js (자동 생성 파일, 직접 고치지 않는다)
 //
 // 명식에 묶인 구절(일간·태어난 달)은 build-reading-index.mjs 가 만든다. 여기서는
@@ -215,7 +215,7 @@ const add = (p) => {
   chapter("贞元", "zhenyuan", ["flow"]);
 }
 
-// ── 5~9) 스캔 판독본(1926 文明書局 활자본, 번체자). scripts/assemble-ocr.mjs 가 만든 파일을 읽는다.
+// ── 5~10) 스캔 판독본(1926 文明書局 활자본과 1933 韋氏命苑 활자본, 번체자). scripts/assemble-ocr.mjs 가 만든 파일을 읽는다.
 /** 판독본을 [{ text, page }] 로 읽는다. 쪽을 넘어 이어지는 문장은 한 줄로 잇고, 두주(頭註)는 뺀다. */
 function readOcr(file) {
   const out = [];
@@ -225,8 +225,10 @@ function readOcr(file) {
   for (const l of readLines(file)) {
     const mark = l.match(/^@@p (\d+)( \+)?$/);
     if (mark) {
-      page = Number(mark[1]);
-      pageStart = true;
+      const next = Number(mark[1]);
+      // 쪽이 건너뛰면(책의 일부만 옮긴 경우) 앞 쪽의 끊긴 문장에 잇지 않는다
+      pageStart = next === page + 1;
+      page = next;
       joined = Boolean(mark[2]);
       continue;
     }
@@ -470,12 +472,29 @@ const scanMeta = (sourceId, page) => {
   }
 }
 
+// ── 10) 명리약언(陳之遴): 해와 달의 운을 간지로 읽는 세 장. 신년운세 리포트에만 쓴다(상담 주제가 아닌 "year").
+// 韋千里가 붙인 작은 글자의 주는 판독할 때 옮기지 않았고, 그 자리 표시(〈韋註略〉)는 여기서 지운다.
+{
+  const lines = readOcr("yueyan-1933.txt");
+  const chapter = (heading, id) => {
+    const at = indexOfOrThrow(lines, (l) => l.text === `## ${heading}`, `명리약언 ${heading}`);
+    const body = lines[at + 1];
+    if (!body || body.text.startsWith("#") || !body.text.endsWith("。")) throw new Error(`명리약언 ${heading} 의 본문이 온전하지 않습니다`);
+    const text = body.text.replaceAll("〈韋註略〉", "");
+    if (text.length > MAX_CHARS) throw new Error(`명리약언 ${heading} 이 ${MAX_CHARS}자를 넘습니다`);
+    add({ sourceId: `yueyan:${id}`, ...scanMeta("yueyan-1933", body.page), section: heading, topics: ["year"], text });
+  };
+  chapter("看流年法", "liunian-fa");
+  chapter("流年賦", "liunian-fu");
+  chapter("月煞論", "yuesha");
+}
+
 const ids = new Set(passages.map((p) => p.sourceId));
 if (ids.size !== passages.length) throw new Error("sourceId 가 겹칩니다");
 
 const header = `// 자동 생성 파일 — scripts/build-topic-index.mjs 가 만든다. 직접 고치지 않는다.
-// 원문은 중국어 위키문헌 전사본(CC BY-SA 4.0)과 1926년 활자본 스캔 판독본(퍼블릭 도메인)에서 추출했다. 출처·판본은 각 항목과 ATTRIBUTION.md 참고.
-// topics: 이 구절을 쓰는 상담 주제("*" 는 모든 주제). match 가 있으면 명식이 맞을 때만 쓴다.
+// 원문은 중국어 위키문헌 전사본(CC BY-SA 4.0)과 1926·1933년 활자본 스캔 판독본(퍼블릭 도메인)에서 추출했다. 출처·판본은 각 항목과 ATTRIBUTION.md 참고.
+// topics: 이 구절을 쓰는 상담 주제("*" 는 모든 주제, "year" 는 상담이 아니라 신년운세 리포트). match 가 있으면 명식이 맞을 때만 쓴다.
 `;
 fs.writeFileSync(
   path.join(here, "..", "server", "reading", "topicPassages.js"),

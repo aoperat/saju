@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { calculateFourPillars } from "manseryeok";
-import { sajuMonths, ganjiFacts, yearFlow } from "../src/saju/monthly.js";
+import { sajuMonths, ganjiFacts, monthForce, yearFlow } from "../src/saju/monthly.js";
 import { ipchunDate } from "../src/saju/almanac.js";
 
 const pillarsAt = (iso, hour = 12) => {
@@ -88,6 +88,16 @@ describe("달이 명식과 맺는 관계", () => {
     expect(ganjiFacts(pillars, "병", "오").brings).toEqual([]);
   });
 
+  it("그 달의 계절에 일간과 그해의 기운이 얻는 힘을 낸다(명리약언 流年賦의 두 보기)", () => {
+    // 木若司年 至金月而蔭淺: 갑인년의 나무는 쇠의 달(유)에 가장 약하다
+    expect(monthForce("무", { stem: "갑", branch: "인" }, "유").year).toEqual({ stem: "사", branch: "사" });
+    // 水如秉歲 涉冬令而波洪: 임자년의 물은 겨울(해)에 가장 세다
+    expect(monthForce("무", { stem: "임", branch: "자" }, "해").year).toEqual({ stem: "왕", branch: "왕" });
+    // 무토는 봄(묘)에 사이고 뿌리가 없으며, 여름(사)에 상이고 건록의 무거운 뿌리를 얻는다
+    expect(monthForce("무", { stem: "정", branch: "미" }, "묘").day).toEqual({ state: "사", root: null });
+    expect(monthForce("무", { stem: "정", branch: "미" }, "사").day).toEqual({ state: "상", root: { weight: "무거움", why: "건록" } });
+  });
+
   it("한 해 흐름은 그해 간지와 열두 달을 함께 낸다", () => {
     const flow = yearFlow(pillars, 2027);
     expect(flow.stem + flow.branch).toBe("정미");
@@ -95,5 +105,7 @@ describe("달이 명식과 맺는 관계", () => {
     expect(flow.from).toBe("2027-02-04");
     expect(flow.months).toHaveLength(12);
     expect(flow.months[6]).toMatchObject({ index: 7, stem: "무", branch: "신", tenGod: { stem: "비견", branch: "식신" }, brings: ["금"] });
+    // 정미년(화·토): 신월에 화는 수, 토는 휴
+    expect(flow.months[6].force.year).toEqual({ stem: "수", branch: "휴" });
   });
 });

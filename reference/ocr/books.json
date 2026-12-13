@@ -78,5 +78,31 @@
     "license": "https://creativecommons.org/publicdomain/mark/1.0/",
     "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시.",
     "coverage": "下冊(卷四~卷六) 전체를 쪽 이미지에서 옮겨 적은 미교정 판독본. 卷一~三은 shenfeng-1926-up 에 있다."
+  },
+  {
+    "sourceId": "yueyan-1933",
+    "dir": "yueyan-1933",
+    "pages": [
+      [
+        35,
+        36
+      ],
+      [
+        88,
+        89
+      ],
+      [
+        134,
+        135
+      ]
+    ],
+    "file": "yueyan-1933.txt",
+    "title": "명리약언 (1933 위천리 선집본)",
+    "url": "https://commons.wikimedia.org/wiki/File:NLC416-17jh002578-109774_%E7%B2%BE%E9%81%B8%E5%91%BD%E7%90%86%E7%B4%84%E8%A8%80.pdf",
+    "edition": "《精選命理約言》 — 陳之遴(素庵, 1605~1666) 原著, 韋千里 選輯, 韋氏命苑(1933년 서문)",
+    "attribution": "중국국가도서관 소장본 스캔(위키미디어 공용)을 판독",
+    "license": "https://creativecommons.org/publicdomain/mark/1.0/",
+    "licenseNote": "위키미디어 공용 파일 페이지의 퍼블릭 도메인 표시. 陳之遴 의 원문만 옮겼다.",
+    "coverage": "看流年法·流年賦·月煞論 이 실린 여섯 쪽만 옮겨 적은 미교정 판독본. 작은 글자의 주(註)는 韋千里(1988년 몰)가 붙인 것이라 옮기지 않고 자리에 〈韋註略〉 만 적었다."
   }
 ]

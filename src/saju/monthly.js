@@ -7,6 +7,7 @@
 import { getSolarTermsOfYear, getTenGod, getBranchTenGod } from "manseryeok";
 import { CHART_CONSTANTS, yearGanji } from "./chart.js";
 import { branchRelations, completesSamhap, stemRelations } from "./compat.js";
+import { rootIn, seasonalState } from "./strength.js";
 
 const { STEMS, BRANCHES, STEM_ELEMENT, BRANCH_ELEMENT } = CHART_CONSTANTS;
 const PILLAR_NAMES = { year: "연주", month: "월주", day: "일주", hour: "시주" };
@@ -67,13 +68,37 @@ export function ganjiFacts(pillars, stem, branch) {
 }
 
 /**
- * 한 해의 흐름을 읽는 데 쓰는 계산값: 그해 간지와 열두 달 각각이 명식과 맺는 관계.
+ * 그 달의 계절이 일간과 그해의 기운에 주는 힘. 좋고 나쁨이 아니라 힘의 세기만 낸다.
+ * 근거: 명리약언 月煞論 "每年各月干支 亦能扶抑柱運 且各有時令", 流年賦 "木若司年 至金月而蔭淺 水如秉歲 涉冬令而波洪".
+ * 힘의 자리는 태어난 달을 볼 때와 같은 표(strength.js: 왕상휴수사, 뿌리의 경중)를 그 달 지지에 쓴다.
+ * @param {string} dayStem 일간
+ * @param {{stem:string, branch:string}} year 그 달이 놓인 해의 간지
+ * @param {string} monthBranch 그 달의 지지
+ * @returns {{day:{state:string, root:{weight:string, why:string}|null}, year:{stem:string, branch:string}}}
+ *   state·stem·branch 는 왕·상·휴·수·사 가운데 하나
+ */
+export function monthForce(dayStem, year, monthBranch) {
+  return {
+    day: { state: seasonalState(STEM_ELEMENT[STEMS.indexOf(dayStem)], monthBranch), root: rootIn(dayStem, monthBranch) },
+    year: {
+      stem: seasonalState(STEM_ELEMENT[STEMS.indexOf(year.stem)], monthBranch),
+      branch: seasonalState(BRANCH_ELEMENT[BRANCHES.indexOf(year.branch)], monthBranch),
+    },
+  };
+}
+
+/**
+ * 한 해의 흐름을 읽는 데 쓰는 계산값: 그해 간지와 열두 달 각각이 명식과 맺는 관계, 그 달의 힘(force).
  * @param {object} pillars 네 기둥(한글 간지, 시주는 null 일 수 있다)
  * @param {number} year 입춘으로 가른 해
  */
 export function yearFlow(pillars, year) {
   const g = yearGanji(year);
-  const months = sajuMonths(year).map((m) => ({ ...m, ...ganjiFacts(pillars, m.stem, m.branch) }));
+  const months = sajuMonths(year).map((m) => ({
+    ...m,
+    ...ganjiFacts(pillars, m.stem, m.branch),
+    force: monthForce(pillars.day.stem, g, m.branch),
+  }));
   return {
     year,
     stem: g.stem,

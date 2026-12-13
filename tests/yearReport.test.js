@@ -83,6 +83,18 @@ describe("모델에 보내는 내용", () => {
     expect(user).toContain("<principles>");
   });
 
+  it("달마다 일간과 그해 기운의 힘이 들어가고, 앞해의 남은 달은 앞해의 기운으로 본다", () => {
+    const { user } = buildReportInput(request(), NOW);
+    const sent = JSON.parse(user.match(/<year_flow>\n([\s\S]*?)\n<\/year_flow>/)[1]).달;
+    // 경자월(2026 병오년에 속함): 겨울의 불은 사, 일간 경금은 휴
+    expect(sent[0].그해기운의힘).toBe("천간 병(화): 사(힘이 가장 빠짐) · 지지 오(화): 사(힘이 가장 빠짐)");
+    expect(sent[0].일간의힘).toBe("경(금): 휴(힘이 빠짐) · 이 달 지지에 뿌리 없음");
+    // 임인월부터는 2027 정미년
+    expect(sent[2].그해기운의힘).toBe("천간 정(화): 상(힘이 실림) · 지지 미(토): 사(힘이 가장 빠짐)");
+    // 무신월: 경금의 건록
+    expect(sent[8].일간의힘).toBe("경(금): 왕(가장 힘이 실림) · 이 달 지지에 무거운 뿌리(건록)");
+  });
+
   it("생년월일·출생 시각은 들어가지 않는다", () => {
     const { user, system } = buildReportInput(request(), NOW);
     for (const s of ["1990", "12:30", "05-15"]) expect(system + user).not.toContain(s);
@@ -93,6 +105,11 @@ describe("모델에 보내는 내용", () => {
     expect(principles.map((p) => p.sourceId)).toEqual(
       expect.arrayContaining(["ditiansui:suiyun", "zhenquan:xingchong", "sanming-02:liuhe"])
     );
+    // 달을 간지로 읽는 근거(명리약언 세 장). 위천리의 주 자리 표시는 남지 않는다
+    const yueyan = principles.filter((p) => p.sourceId.startsWith("yueyan:"));
+    expect(yueyan.map((p) => p.section)).toEqual(["月煞論", "流年賦", "看流年法"]);
+    for (const p of yueyan) expect(p.text).not.toMatch(/[〈〉〔□#]/);
+    expect(yueyan[0].text).toContain("每年各月干支。亦能扶抑柱運。且各有時令。");
     expect(matched.length).toBeGreaterThanOrEqual(2);
     const ids = [...matched, ...principles].map((p) => p.sourceId);
     expect(new Set(ids).size).toBe(ids.length);

@@ -7,6 +7,7 @@
 // 첫 줄이 `| 이어짐` 으로 끝나면 그 쪽 첫 줄이 앞 쪽 마지막 문단에 이어진다(앞 줄이 `。` 로 끝나 저절로 알 수 없을 때만 적는다).
 // 합친 파일에서는 쪽이 바뀌는 곳에 `@@p <쪽번호>` 줄(이어지는 쪽은 `@@p <쪽번호> +`)을 두고, 두주는 줄마다 `【頭註】` 를 붙인다.
 // 쪽 파일(미교정 판독 원본)은 고치지 않는다.
+// books.json 의 pages 는 [처음, 끝]. 책의 일부만 옮겼으면 [[처음, 끝], …] 처럼 여러 묶음으로 적는다.
 import fs from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
@@ -27,15 +28,16 @@ for (const book of books) {
     console.log(`${book.file}: ocr/${book.dir} 폴더가 없어 건너뜁니다`);
     continue;
   }
+  const ranges = Array.isArray(book.pages[0]) ? book.pages : [book.pages];
   const pages = fs
     .readdirSync(dir)
     .map((name) => name.match(/^p-(\d{3})\.txt$/))
     .filter(Boolean)
     .map((m) => ({ page: Number(m[1]), file: m[0] }))
-    .filter(({ page }) => page >= book.pages[0] && page <= book.pages[1])
+    .filter(({ page }) => ranges.some(([from, to]) => page >= from && page <= to))
     .sort((a, b) => a.page - b.page);
   const missing = [];
-  for (let p = book.pages[0]; p <= book.pages[1]; p++) if (!pages.some((x) => x.page === p)) missing.push(p);
+  for (const [from, to] of ranges) for (let p = from; p <= to; p++) if (!pages.some((x) => x.page === p)) missing.push(p);
   if (missing.length) throw new Error(`${book.sourceId}: 쪽 파일이 없습니다 — ${missing.join(", ")}`);
 
   const body = [];
@@ -65,7 +67,7 @@ for (const book of books) {
     `판본: ${book.edition}`,
     `스캔 제공: ${book.attribution}`,
     `라이선스: ${book.licenseNote} ${book.license}`,
-    `판독: 쪽 이미지를 보고 인쇄된 글자대로 옮겨 적은 미교정 전사(PDF ${book.pages[0]}~${book.pages[1]}쪽). 번역·교감 없음. ` +
+    `판독: 쪽 이미지를 보고 인쇄된 글자대로 옮겨 적은 미교정 전사(PDF ${ranges.map(([from, to]) => `${from}~${to}`).join(", ")}쪽). 번역·교감 없음. ` +
       `\`@@p N\` 은 PDF 쪽번호, \`〔?〕\` 는 확신이 없는 글자(${unsure}곳), \`□\` 는 읽지 못한 글자(${unread}곳), 【頭註】 는 본문 위 여백의 주.`,
     "",
   ];
