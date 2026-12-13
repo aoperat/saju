@@ -3,7 +3,7 @@ import { BUSINESS } from "../data/business.js";
 import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon, planName } from "../data/passPlans.js";
 import { track } from "../saju/trackClient.js";
 import { loadOrder, saveOrder, ordersOpen, createOrder, fetchOrder, cancelOrder, orderDeadline, passUsable } from "../saju/orderClient.js";
-import { loadPassCode, savePassCode, PASS_EVENT, saveReportCode, REPORT_PASS_EVENT } from "../saju/passClient.js";
+import { loadPassCode, savePassCode, PASS_EVENT, saveReportCode, loadReportCodes, REPORT_PASS_EVENT } from "../saju/passClient.js";
 import { closeInfo } from "../pages/route.js";
 import "./pass.css";
 
@@ -181,8 +181,16 @@ const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo
       const open = await ordersOpen().catch(() => false);
       if (stop) return;
       if (!open) return setMode("manual");
-      // 하나 더 사려고 열었으면, 코드를 이미 이 기기에 넣어 준(seen) 앞 주문은 접는다
-      if (startFresh.current && loadOrder(planKey)?.seen) saveOrder(null, planKey);
+      // 발급된 코드를 이미 한 번 보여 준(seen) 앞 주문: 그 코드가 이 기기에 들어 있으면 접고 신청 칸부터 보여 준다.
+      // (다시 신청하려고 열 때마다 앞의 코드가 또 나오지 않게.) 이 기기에 넣지 못한 코드면 적어 둘 수 있게 그대로 보여 준다.
+      // 하나 더 사려고 연 것(fresh)이면 그것도 접는다.
+      const done = loadOrder(planKey);
+      if (done?.seen) {
+        const code = startFresh.current ? null : (await fetchOrder(done).catch(() => null))?.order?.code;
+        if (stop) return;
+        const held = !!code && (report ? loadReportCodes().includes(code) : loadPassCode() === code);
+        if ((startFresh.current || held) && loadOrder(planKey)?.id === done.id) saveOrder(null, planKey);
+      }
       startFresh.current = false;
       if (loadOrder(planKey)) await refresh();
       if (!stop && !loadOrder(planKey)) setMode("form");
@@ -190,7 +198,7 @@ const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo
     return () => {
       stop = true;
     };
-  }, [refresh, planKey]);
+  }, [refresh, planKey, report]);
 
   // 입금을 기다리는 동안 몇 초마다 확인한다(화면을 보고 있을 때만)
   const waiting = mode === "retry" || (mode === "order" && order?.status === "waiting");
