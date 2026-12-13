@@ -84,9 +84,10 @@ const bankLine = BUSINESS.bank.account
  * @param {import("react").ReactNode} p.manual 서버가 화면 신청을 받지 않을 때 보여 줄 안내
  * @param {string} [p.plan] 상품(basic: 상담 이용권, report: 신년운세 리포트). 주문과 코드를 상품마다 따로 둔다.
  * @param {() => void} [p.onClose] 발급된 뒤 "돌아가기"를 눌렀을 때
+ * @param {string} [p.closeLabel] 그 단추의 글(상담 이용권)
  * @param {boolean} [p.fresh] 하나 더 사려고 연 것인지. 그러면 이미 발급까지 끝난 앞 주문은 접고 신청 칸부터 보여 준다(입금을 기다리는 주문은 그대로 잇는다).
  */
-const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo, fresh = false }) => {
+const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo, closeLabel = "상담으로 돌아가기", fresh = false }) => {
   const plan = PASS_PLANS[planKey];
   const report = plan.kind === "report";
   // checking: 확인 중 · manual: 화면 신청을 받지 않는 서버 · form: 신청 전 · order: 주문이 있음 · retry: 주문은 있는데 상태를 못 불러옴
@@ -330,7 +331,7 @@ const BuyBox = ({ manual, plan: planKey = DEFAULT_PASS_PLAN, onClose = closeInfo
               onClose();
             }}
           >
-            {report ? "리포트 펼치러 가기" : "상담으로 돌아가기"}
+            {report ? "리포트 펼치러 가기" : closeLabel}
           </button>
         </div>
         {message && (

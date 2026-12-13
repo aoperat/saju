@@ -100,3 +100,6 @@
   .pz-wait-bar span, .pz-wait-dot { animation: none; }
   .pz-wait-bar span { width: 100%; opacity: 0.35; }
 }
+
+/* 신청 칸 둘레의 작은 글에 든 링크(이용권 안내·환불 규정) */
+.pz-fine a, .pz-note a { color: var(--cz-gold, #f5c66a); text-decoration: underline; text-underline-offset: 3px; }

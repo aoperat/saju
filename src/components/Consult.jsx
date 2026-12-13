@@ -438,7 +438,7 @@ const Consult = ({ chart }) => {
       .catch(() => {});
   }, [setPass, takeQuota]);
 
-  // 이용권 안내 화면에서 방금 발급받은 코드가 이 기기에 들어왔으면 바로 적용한다
+  // 신청 칸(이 화면이나 이용권 안내 화면)에서 방금 발급받은 코드가 이 기기에 들어왔으면 바로 적용한다
   useEffect(() => {
     const onPass = () => {
       const code = loadPassCode();
@@ -929,7 +929,7 @@ const Consult = ({ chart }) => {
             </button>
           )}
         </div>
-        {quota?.passes && <PassBox pass={quota.pass} noLeft={noLeft} onApply={applyPass} onForget={forgetPass} />}
+        {quota?.passes && <PassBox pass={quota.pass} code={passRef.current} noLeft={noLeft} onApply={applyPass} onForget={forgetPass} />}
         <p className="rz-fine">
           질문은 풀이를 만드는 데만 쓰고 저장하지 않습니다. 이름·연락처 같은 개인정보는 적지 마세요.
         </p>
