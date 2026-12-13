@@ -10,8 +10,9 @@ export const BUSINESS = {
   phone: "", // 연락처
   email: "aoperat@gmail.com", // 문의 메일
   privacyOfficer: "", // 개인정보 보호책임자(비우면 대표자)
-  // 계좌이체로 살 때 입금할 곳
-  bank: { name: "토스뱅크", account: "", holder: "이종환" },
+  // 계좌이체로 살 때 입금할 곳. 계좌번호는 공개 저장소에 올리지 않으려고 .env.local 의
+  // VITE_BANK_ACCOUNT 에서 읽는다(빌드할 때 화면에 들어간다). 비어 있으면 구매 안내가 닫힌다.
+  bank: { name: "토스뱅크", account: String(import.meta.env?.VITE_BANK_ACCOUNT ?? "").trim(), holder: "이종환" },
   // 손님이 문의하고 환불을 요청할 곳(카카오톡 채널, 메일 등). url 은 눌러서 열 주소.
   // 서버가 화면 신청을 받지 않을 때는 입금 사실을 알리고 코드를 받는 곳으로도 쓴다.
   orderContact: { label: "메일 aoperat@gmail.com", url: "mailto:aoperat@gmail.com" },
