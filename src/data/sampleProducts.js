@@ -1,4 +1,4 @@
-// 추천 상품 DB(Supabase)에서 가져온 것이 없을 때 보여 주는 기본 추천 상품.
+// 추천 상품 칸에 보여 주는 상품(직접 고른 목록).
 import { ELEMENT_HEX } from "../components/motion/shared.js";
 
 const HANJA = { 목: "木", 화: "火", 토: "土", 금: "金", 수: "水" };

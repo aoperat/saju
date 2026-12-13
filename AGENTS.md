@@ -28,7 +28,6 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
 - API 키는 서버 쪽 `.env.local` 의 `ANTHROPIC_API_KEY` 로만 읽는다. `VITE_` 를 붙이면 브라우저 번들에 들어간다. 계좌번호(`VITE_BANK_ACCOUNT`)도 저장소에 올리지 않는다. 설정 항목은 `.env.example` 에 설명돼 있다.
 - 자동 생성 파일은 직접 고치지 않는다: `server/reading/passages.js`, `server/reading/topicPassages.js`.
 - 프롬프트를 바꾸면 `PROMPT_VERSION`(core.js)·`REPORT_PROMPT_VERSION`(yearReport.js)을 올린다. 저장된 풀이·리포트가 버전으로 구분된다.
-- Supabase 객체는 모두 `saju_` 접두사(`saju_products` 등). Supabase 가 없으면 `src/data/sampleProducts.js` 로 대신한다.
 
 ## 구조
 
@@ -64,7 +63,7 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
 - **`server/index.mjs`** 운영 서버. **`vite.config.js`** 개발 서버에 같은 /api 를 붙임. **`api/reading.js`** Vercel 함수(풀이만).
 - **`admin/`** 이용권 관리 페이지(Docker `saju-admin`). 운영 서버와 같은 `.data/passes` 를 쓴다.
 - **`reference/`** 원전 텍스트(위키문헌 전사본, 1926 활자본 판독본)와 OCR. 내용은 `reference/README.md`.
-- **상품 추천** — `components/ProductRecommendation.jsx` → `data/productService.js`(Supabase) · `utils/recommendationEngine.js`.
+- **상품 추천** — `components/ProductRecommendation.jsx`. 상품은 `data/sampleProducts.js` 에 직접 넣은 쿠팡 파트너스 목록, 오행 순서는 `utils/recommendationEngine.js`, 문구는 `data/productService.js`.
 
 ### 예전 코드(지금 흐름에서 쓰지 않음)
 
