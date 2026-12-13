@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>무료 사주 배너</title>
+<!--
+  배너 이미지의 화면. node ads/free-saju/shot.mjs 로 PNG 를 뽑는다(?s=wide 1200×628, ?s=square 1080×1080).
+  보기 명식(己未年 戊辰月 甲子日 丙寅時)은 달·시의 천간이 해·날과 맞는 조합이다.
+  문구의 근거: 풀이는 무료, 무료 질문은 .env.local 의 CONSULT_LIMIT_PER_DAY(지금 2), 원전 일곱 권은 reference/.
+-->
+<style>
+  :root { --ink:#06080c; --ink2:#0b1016; --gold:#f5c66a; --gold-hi:#ffe2a3; --ember:#ff9d5c; --text:#ebe7dc; --mute:#8a8d8f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { background:#000; }
+  #stage { position:relative; overflow:hidden; color:var(--text); font-family:"Hahmlet","Noto Serif KR","Batang",serif;
+    background:radial-gradient(90% 110% at 30% 45%, #18212f 0%, var(--ink2) 50%, var(--ink) 100%); }
+  canvas { position:absolute; inset:0; }
+  .in { position:absolute; inset:0; display:flex; }
+  .eyebrow { font-family:"IBM Plex Mono","Consolas",monospace; letter-spacing:.24em; color:var(--mute); display:flex; align-items:center; }
+  .eyebrow::before { content:""; background:var(--ember); }
+  .eyebrow b { color:var(--gold); font-weight:500; }
+  h1 { font-weight:700; line-height:1.08; letter-spacing:-.01em; color:#fff; white-space:nowrap; }
+  h1 em { font-style:normal; color:var(--gold-hi); text-shadow:0 0 60px rgba(245,198,106,.55); }
+  .sub { color:var(--text); line-height:1.5; }
+  .sub b { color:var(--gold-hi); font-weight:700; }
+  .chips { display:flex; flex-wrap:wrap; }
+  .chip { border:1px solid rgba(245,198,106,.45); background:rgba(11,16,22,.6); font-weight:700; white-space:nowrap; }
+  .chip b { color:var(--gold-hi); }
+  .url { font-family:"IBM Plex Mono","Consolas",monospace; letter-spacing:.06em; color:var(--ink); background:var(--gold); font-weight:600; display:inline-block; }
+  .fine { color:var(--mute); }
+  .pillars { display:grid; grid-template-columns:repeat(4,1fr); }
+  .pillar { border:1px solid rgba(245,198,106,.3); background:rgba(11,16,22,.7); display:flex; flex-direction:column; align-items:center; }
+  .pillar i { font-style:normal; font-family:"IBM Plex Mono","Consolas",monospace; color:var(--mute); letter-spacing:.2em; }
+  .pillar b { color:var(--gold-hi); font-weight:700; line-height:1.15; }
+  .pillar b + b { color:var(--gold); }
+  .art { position:relative; }
+  .seal { position:absolute; border:solid #e0523a; color:#e0523a; background:rgba(224,82,58,.1); display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:700; line-height:1.1; transform:rotate(-9deg); }
+
+  /* 가로 1200×628 */
+  .wide #stage { width:1200px; height:628px; }
+  .wide .in { padding:0 64px; align-items:center; gap:56px; }
+  .wide .copy { flex:1; }
+  .wide .eyebrow { font-size:17px; gap:12px; margin-bottom:22px; } .wide .eyebrow::before { width:10px; height:10px; }
+  .wide h1 { font-size:128px; }
+  .wide .sub { font-size:27px; margin-top:22px; }
+  .wide .chips { gap:12px; margin-top:28px; } .wide .chip { font-size:23px; padding:10px 20px; }
+  .wide .url { font-size:24px; padding:10px 22px; margin-top:30px; }
+  .wide .fine { font-size:14px; margin-top:16px; }
+  .wide .art { width:400px; }
+  .wide .pillars { gap:10px; } .wide .pillar { padding:18px 0 22px; } .wide .pillar i { font-size:14px; margin-bottom:10px; } .wide .pillar b { font-size:66px; }
+  .wide .seal { width:128px; height:128px; border-width:6px; right:-10px; top:-156px; } .wide .seal b { font-size:44px; }
+
+  /* 정사각 1080×1080 */
+  .square #stage { width:1080px; height:1080px; background:radial-gradient(110% 80% at 50% 40%, #18212f 0%, var(--ink2) 50%, var(--ink) 100%); }
+  .square .in { padding:0 84px; flex-direction:column; justify-content:center; }
+  .square .eyebrow { font-size:24px; gap:16px; margin-bottom:30px; } .square .eyebrow::before { width:14px; height:14px; }
+  .square h1 { font-size:170px; }
+  .square .sub { font-size:40px; margin-top:26px; }
+  .square .art { margin-top:48px; }
+  .square .pillars { gap:16px; } .square .pillar { padding:20px 0 26px; } .square .pillar i { font-size:19px; margin-bottom:10px; } .square .pillar b { font-size:84px; }
+  .square .seal { width:150px; height:150px; border-width:7px; right:0; top:-400px; } .square .seal b { font-size:52px; }
+  .square .chips { gap:16px; margin-top:44px; } .square .chip { font-size:33px; padding:14px 26px; }
+  .square .foot { display:flex; align-items:center; justify-content:space-between; margin-top:44px; }
+  .square .url { font-size:34px; padding:14px 30px; }
+  .square .fine { font-size:19px; text-align:right; line-height:1.5; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <canvas id="sky"></canvas>
+  <div class="in">
+    <div class="copy">
+      <div class="eyebrow"><b>운명 조율</b>&nbsp;· 사주 풀이</div>
+      <h1><em>무료</em> 사주</h1>
+      <p class="sub">고전 <b>일곱 권</b>의 원문을 근거로 풀어 드립니다</p>
+      <div class="chips" data-wide>
+        <div class="chip"><b>풀이</b> 무료</div>
+        <div class="chip">질문 <b>2번</b> 무료</div>
+        <div class="chip">회원가입 없이</div>
+      </div>
+      <div data-wide><div class="url">saju.dolparo.com</div><p class="fine">풀이는 원전 구절을 근거로 AI가 씁니다</p></div>
+    </div>
+    <div class="art">
+      <div class="seal"><b>無料</b></div>
+      <div class="pillars">
+        <div class="pillar"><i>時</i><b>丙</b><b>寅</b></div>
+        <div class="pillar"><i>日</i><b>甲</b><b>子</b></div>
+        <div class="pillar"><i>月</i><b>戊</b><b>辰</b></div>
+        <div class="pillar"><i>年</i><b>己</b><b>未</b></div>
+      </div>
+    </div>
+    <div class="chips" data-square>
+      <div class="chip"><b>풀이</b> 무료</div>
+      <div class="chip">질문 <b>2번</b> 무료</div>
+      <div class="chip">회원가입 없이</div>
+    </div>
+    <div class="foot" data-square><div class="url">saju.dolparo.com</div><p class="fine">풀이는 원전 구절을 근거로<br />AI가 씁니다</p></div>
+  </div>
+</div>
+<script>
+  const s = new URLSearchParams(location.search).get("s") === "square" ? "square" : "wide";
+  document.body.className = s;
+  for (const n of document.querySelectorAll(s === "wide" ? "[data-square]" : "[data-wide]")) n.remove();
+  const stage = document.getElementById("stage"), cv = document.getElementById("sky");
+  const W = (cv.width = stage.offsetWidth), H = (cv.height = stage.offsetHeight), g = cv.getContext("2d");
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  for (let i = 0; i < 150; i++) {
+    const r = 0.5 + rnd() * 1.8;
+    g.globalAlpha = 0.15 + rnd() * 0.5;
+    g.fillStyle = r > 1.8 ? "#f5c66a" : "#ebe7dc";
+    g.beginPath(); g.arc(rnd() * W, rnd() * H, r, 0, 6.2832); g.fill();
+  }
+  for (let i = 0; i < 26; i++) {
+    g.globalAlpha = 0.12 + rnd() * 0.3;
+    g.fillStyle = "#ff9d5c";
+    g.beginPath(); g.arc(rnd() * W, H * (0.55 + rnd() * 0.45), 1 + rnd() * 2.4, 0, 6.2832); g.fill();
+  }
+</script>
+</body>
+</html>

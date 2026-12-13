@@ -1,0 +1,427 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>오픈 이벤트 광고 (1080×1920)</title>
+<!--
+  광고 영상의 화면. 말할 글과 시간은 build.mjs 가 정해 timeline.js 로 넘긴다(조각 이름 data-c 로 이어진다).
+  고친 뒤 node ads/open-special/build.mjs 로 다시 뽑는다. 브라우저에서 그냥 열면 소리 없이 재생되고, ?t=12.5 를 붙이면 그 시각의 정지 화면.
+  숫자의 근거: 원문 약 84만 자(reference/text, 대조용 중복 전사본 2종 제외), 판독 699쪽(reference/ocr),
+  색인 구절 524개(passages.js 169 + topicPassages.js 355), 주제 일곱은 src/data/consultTopics.js,
+  무료 질문 횟수는 .env.local 의 CONSULT_LIMIT_PER_DAY(접속 주소마다 24시간에 2번).
+-->
+<style>
+  :root { --ink:#06080c; --ink2:#0b1016; --gold:#f5c66a; --gold-hi:#ffe2a3; --ember:#ff9d5c; --text:#ebe7dc; --mute:#8a8d8f; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { background:#000; }
+  #stage { position:relative; width:1080px; height:1920px; overflow:hidden; background:radial-gradient(120% 70% at 50% 38%, #151d2a 0%, var(--ink2) 45%, var(--ink) 100%);
+    color:var(--text); font-family:"Hahmlet","Noto Serif KR","Batang",serif; }
+  canvas, #shake, #flash { position:absolute; inset:0; }
+  #flash { background:radial-gradient(circle at 50% 50%, #fff3d0, #f5c66a 55%, rgba(245,198,106,0) 100%); opacity:0; pointer-events:none; }
+  #fx { pointer-events:none; }
+  .scene { position:absolute; inset:0; padding:0 96px; display:flex; flex-direction:column; justify-content:center; visibility:hidden; }
+  .el { will-change:transform, opacity; opacity:0; }
+  .w { display:inline-block; will-change:transform; transform-origin:50% 70%; }
+  .eyebrow { font-family:"IBM Plex Mono","Consolas",monospace; font-size:30px; letter-spacing:.24em; color:var(--mute); display:flex; align-items:center; gap:18px; margin-bottom:56px; }
+  .eyebrow::before { content:""; width:16px; height:16px; background:var(--ember); }
+  .eyebrow b { color:var(--gold); font-weight:500; }
+  h1 { font-size:132px; line-height:1.24; font-weight:700; letter-spacing:-.01em; }
+  h2 { font-size:80px; line-height:1.32; font-weight:700; }
+
+  /* 원전 목록 */
+  .books { margin-top:60px; display:flex; flex-direction:column; }
+  .book { display:flex; align-items:baseline; gap:36px; padding:22px 0; border-bottom:1px solid rgba(245,198,106,.16); }
+  .book i { font-style:normal; font-family:"IBM Plex Mono","Consolas",monospace; font-size:26px; color:var(--mute); width:44px; }
+  .book b { font-size:84px; font-weight:700; color:var(--gold-hi); letter-spacing:.06em; white-space:nowrap; }
+  .book span { margin-left:auto; }
+  .book span { font-size:40px; white-space:nowrap; }
+  .book b { display:inline-block; transform-origin:0 60%; will-change:transform; }
+  .book { position:relative; }
+  .book .sweep { position:absolute; inset:0 -96px; pointer-events:none; opacity:0; background:linear-gradient(90deg, rgba(245,198,106,0) 0%, rgba(245,198,106,.26) 45%, rgba(255,226,163,.5) 50%, rgba(245,198,106,.26) 55%, rgba(245,198,106,0) 100%); background-size:60% 100%; background-repeat:no-repeat; }
+  /* 일곱 권이 다 모였을 때 찍히는 도장 */
+  .seal { position:absolute; right:96px; top:350px; width:210px; height:210px; border:9px solid #e0523a; color:#e0523a; display:flex; flex-direction:column; align-items:center; justify-content:center; font-weight:700; line-height:1.15; opacity:0; background:rgba(224,82,58,.08); }
+  .seal b { font-size:74px; letter-spacing:.08em; }
+  .seal .w { color:#e0523a !important; text-shadow:none !important; }
+  .seal span { font-size:38px; letter-spacing:.1em; margin-top:4px; }
+
+  /* 숫자 */
+  .stat { padding:40px 0 44px; border-bottom:1px solid rgba(245,198,106,.16); }
+  .stat:last-child { border-bottom:0; }
+  .stat p { font-size:46px; margin-bottom:10px; }
+  .stat .n { font-size:210px; font-weight:700; line-height:1.05; color:var(--gold-hi); letter-spacing:-.02em; font-variant-numeric:tabular-nums; transform-origin:0 60%; white-space:nowrap; }
+  .stat .n small { font-size:80px; color:var(--gold); margin-left:14px; letter-spacing:0; }
+
+  /* 인용 카드 */
+  .card { margin-top:72px; border:1px solid rgba(245,198,106,.32); background:rgba(11,16,22,.82); padding:56px 56px 48px; position:relative; }
+  .card::before { content:"原典"; position:absolute; top:-22px; left:44px; background:var(--ink2); padding:0 16px; font-size:30px; color:var(--ember); letter-spacing:.2em; }
+  .card q { quotes:none; display:block; font-size:62px; line-height:1.5; color:var(--gold-hi); letter-spacing:.04em; }
+  .card .ko { margin-top:28px; font-size:35px; line-height:1.6; color:var(--text); white-space:nowrap; }
+  .card .src { margin-top:36px; font-family:"IBM Plex Mono","Consolas",monospace; font-size:27px; color:var(--mute); display:flex; justify-content:space-between; }
+  .card .src u { text-decoration:none; color:var(--gold); border-bottom:1px solid var(--gold); }
+  .note { margin-top:44px; font-size:36px; color:var(--mute); line-height:1.6; }
+
+  /* 물을 수 있는 주제 */
+  .topics { margin-top:64px; display:grid; grid-template-columns:1fr 1fr; gap:22px; }
+  .topic { display:flex; align-items:center; gap:26px; padding:26px 30px; border:1px solid rgba(245,198,106,.18); background:rgba(11,16,22,.6); }
+  .topic:last-child { grid-column:1 / -1; justify-content:center; }
+  .topic b { display:inline-block; font-size:92px; line-height:1.1; font-weight:700; color:var(--gold-hi); transform-origin:50% 60%; will-change:transform; }
+  .topic span { font-size:46px; font-weight:700; white-space:nowrap; }
+
+  /* 무료 질문 */
+  .center { align-items:center; text-align:center; }
+  .tag { font-size:46px; color:var(--ink); background:var(--gold); padding:14px 40px; font-weight:700; letter-spacing:.14em; }
+  .tag .w { color:var(--ink) !important; text-shadow:none !important; }
+  .day { margin-top:56px; font-size:96px; font-weight:700; }
+  .price { margin-top:26px; font-size:250px; font-weight:700; line-height:1.05; color:var(--gold-hi); letter-spacing:-.03em; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .price small { font-size:104px; margin-left:8px; color:var(--gold); letter-spacing:0; }
+  .plus { margin-top:50px; font-size:64px; font-weight:700; }
+  .terms { margin-top:44px; font-size:54px; color:#fff; }
+  .free { margin-top:72px; font-size:48px; border:1px solid rgba(245,198,106,.4); padding:26px 52px; }
+  .url { margin-top:40px; font-family:"IBM Plex Mono","Consolas",monospace; font-size:44px; letter-spacing:.06em; color:var(--gold); }
+  /* 릴스·쇼츠 화면 아래쪽은 버튼과 설명이 덮으므로 작은 글씨도 가운데 묶음 안에 둔다 */
+  .fine { margin-top:56px; text-align:center; font-size:25px; color:var(--mute); line-height:1.6; }
+</style>
+</head>
+<body>
+<!--
+  data-c="조각"      그 조각을 말하기 시작할 때 나타난다
+  class="say"        말하는 동안 낱말이 차례로 밝아진다. data-span="0,0.45" 는 조각의 그 구간에만
+  data-count / data-hit="조각"   숫자가 올라가다가 그 조각의 '쿵' 시각에 멈춘다
+  data-after="초"    조각 시작에서 그만큼 늦게 나타난다
+-->
+<div id="stage">
+  <canvas id="sky" width="1080" height="1920"></canvas>
+  <div id="shake">
+    <!-- 1. 원전 일곱: 모은 것부터 보여 준다 -->
+    <section class="scene" data-from="q1">
+      <div class="eyebrow el" data-c="q1" data-shown><b>운명 조율</b> · 사주 풀이</div>
+      <h2>
+        <div class="el say" data-c="q1" data-shown>사주 풀이 하나를 위해</div>
+        <div class="el say" data-c="q2" data-span="0,0.55" data-shown>고전 일곱 권을</div>
+        <div class="el say" data-c="q2" data-span="0.55,1" data-shown>모았습니다</div>
+      </h2>
+      <div class="seal" data-hit="seal"><b>原典</b><span>일곱 권</span></div>
+      <div class="books">
+        <div class="book el slam" data-c="q2" data-enter="b1" data-hit="b1"><i>01</i><b>滴天髓</b><span class="say" data-c="bk" data-span="0,0.3">적천수</span></div>
+        <div class="book el slam" data-c="q2" data-enter="b2" data-hit="b2"><i>02</i><b>滴天髓闡微</b><span class="say" data-c="b4">적천수천미</span></div>
+        <div class="book el slam" data-c="q2" data-enter="b3" data-hit="b3"><i>03</i><b>窮通寶鑑</b><span class="say" data-c="b4">궁통보감</span></div>
+        <div class="book el slam" data-c="q2" data-enter="b4" data-hit="b4"><i>04</i><b>三命通會</b><span class="say" data-c="bk" data-span="0.65,1">삼명통회</span></div>
+        <div class="book el slam" data-c="q2" data-enter="b5" data-hit="b5"><i>05</i><b>子平眞詮</b><span class="say" data-c="bk" data-span="0.3,0.65">자평진전</span></div>
+        <div class="book el slam" data-c="q2" data-enter="b6" data-hit="b6"><i>06</i><b>淵海子平</b><span class="say" data-c="b4">연해자평</span></div>
+        <div class="book el slam" data-c="q2" data-enter="b7" data-hit="b7"><i>07</i><b>神峰通考</b><span class="say" data-c="b4">신봉통고</span></div>
+      </div>
+    </section>
+
+    <!-- 3. 숫자: 하나씩 올라가다 쿵 -->
+    <section class="scene" data-from="s1">
+      <div class="stat el" data-c="s1">
+        <p class="say" data-c="s1" data-span="0,0.3">모은 원문</p>
+        <div class="n" data-hit="s1"><span data-count="84">0</span><small>만 자</small></div>
+      </div>
+      <div class="stat el" data-c="s2">
+        <p class="say" data-c="s2" data-span="0,0.3">옮겨 적은 1926년 활자본</p>
+        <div class="n" data-hit="s2"><span data-count="699">0</span><small>쪽</small></div>
+      </div>
+      <div class="stat el" data-c="s3">
+        <p class="say" data-c="s3" data-span="0,0.32">근거로 쓰는 원전 구절</p>
+        <div class="n" data-hit="s3"><span data-count="524">0</span><small>개</small></div>
+      </div>
+      <p class="note el" data-c="s3" data-after="1.1" style="color:var(--gold)">어긋난 글자 639곳은 원본과 하나하나 대조했습니다</p>
+    </section>
+
+    <!-- 4. 근거 -->
+    <section class="scene" data-from="g1">
+      <h2>
+        <div class="el say" data-c="g1">계산은 만세력이,</div>
+        <div class="el say" data-c="g2">근거는 원전이.</div>
+      </h2>
+      <div class="card el" data-c="g1" data-after="0.3">
+        <q>甲木參天，脱胎要火</q>
+        <div class="ko">갑목은 하늘로 뻗고, 크려면 불이 있어야 한다</div>
+        <div class="src"><span>적천수 · 天干論 · 甲木</span><u>출처 보기</u></div>
+      </div>
+      <p class="note el" data-c="g2" data-after="0.1">풀이마다 어느 책 어느 대목인지 함께 보여 드립니다</p>
+    </section>
+
+    <!-- 5. 물을 수 있는 주제 일곱 -->
+    <section class="scene" data-from="t1">
+      <div class="eyebrow el" data-c="t1">물어볼 수 있는 주제 · <b>일곱 가지</b></div>
+      <h2>
+        <div class="el say" data-c="t1" data-span="0,0.61">궁금한 건 무엇이든</div>
+        <div class="el say" data-c="t1" data-span="0.61,1">물어보세요</div>
+      </h2>
+      <div class="topics">
+        <div class="topic el slam" data-c="t1" data-enter="k1" data-hit="k1"><b>性</b><span class="say" data-c="t2" data-span="0,0.1">성향</span></div>
+        <div class="topic el slam" data-c="t1" data-enter="k2" data-hit="k2"><b>業</b><span class="say" data-c="t2" data-span="0.13,0.24">일·이직</span></div>
+        <div class="topic el slam" data-c="t1" data-enter="k3" data-hit="k3"><b>財</b><span class="say" data-c="t2" data-span="0.25,0.34">돈·일거리</span></div>
+        <div class="topic el slam" data-c="t1" data-enter="k4" data-hit="k4"><b>運</b><span class="say" data-c="t2" data-span="0.37,0.53">새해 흐름</span></div>
+        <div class="topic el slam" data-c="t1" data-enter="k5" data-hit="k5"><b>移</b><span class="say" data-c="t2" data-span="0.57,0.68">이사</span></div>
+        <div class="topic el slam" data-c="t1" data-enter="k6" data-hit="k6"><b>緣</b><span class="say" data-c="t2" data-span="0.71,0.82">관계</span></div>
+        <div class="topic el slam" data-c="t1" data-enter="k7" data-hit="k7"><b>合</b><span class="say" data-c="t2" data-span="0.85,1">궁합</span></div>
+      </div>
+    </section>
+
+    <!-- 6. 오픈 이벤트: 무료 질문 2번 -->
+    <section class="scene center" data-from="e1">
+      <div class="tag el say" data-c="e1">오픈 이벤트</div>
+      <div class="day el say" data-c="e0">사주 풀이 무료</div>
+      <div class="plus el say" data-c="e2" data-span="0,0.55">+ 무료 질문</div>
+      <div class="price el" data-c="e2" data-hit="e2"><span data-count="2">0</span><small>번</small></div>
+      <div class="terms el" data-c="e2" data-after="1.0">회원가입 없이 바로</div>
+      <div class="free el say" data-c="e3">지금 바로 물어보세요</div>
+      <div class="url el" data-c="e3" data-after="0.3">saju.dolparo.com</div>
+      <div class="fine el" data-c="e3" data-after="0.3">풀이는 원전 구절을 근거로 AI가 씁니다</div>
+    </section>
+  </div>
+  <canvas id="fx" width="1080" height="1920"></canvas>
+  <div id="flash"></div>
+</div>
+
+<script src="timeline.js"></script>
+<script>
+  const TL = window.TIMELINE;
+  const clamp = (x) => Math.max(0, Math.min(1, x));
+  const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+  const back = (x) => { x = clamp(x); const c = 2.2; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); }; // 살짝 넘쳤다 돌아온다
+  const $$ = (q, root = document) => [...root.querySelectorAll(q)];
+  const hitOf = Object.fromEntries(TL.hits.map((h) => [h.id, h]));
+
+  // 장면: 첫 조각 조금 앞에서 나타나 다음 장면 직전에 사라진다
+  const scenes = $$(".scene").map((node) => ({ node, a: TL.chunks[node.dataset.from].start - 0.1 }));
+  scenes.forEach((s, i) => (s.b = i + 1 < scenes.length ? scenes[i + 1].a : Infinity));
+  scenes[0].a = 0;
+
+  // 말하는 글자: 낱말 단위로 쪼개 조각 안에서 글자 수만큼 시간을 나눈다
+  const words = [];
+  for (const node of $$(".say")) {
+    const c = TL.chunks[node.dataset.c];
+    const [f0, f1] = (node.dataset.span ?? "0,1").split(",").map(Number);
+    const t0 = c.start + (c.end - c.start) * f0, t1 = c.start + (c.end - c.start) * f1;
+    const made = [];
+    const walk = (n) => {
+      for (const child of [...n.childNodes]) {
+        if (child.nodeType === 3) {
+          const frag = document.createDocumentFragment();
+          for (const part of child.textContent.split(/(\s+)/)) {
+            if (!part) continue;
+            if (/^\s+$/.test(part)) { frag.append(" "); continue; }
+            const w = document.createElement("span");
+            w.className = "w";
+            w.textContent = part;
+            frag.append(w);
+            made.push(w);
+          }
+          child.replaceWith(frag);
+        } else if (child.nodeType === 1 && child.tagName !== "BR") walk(child);
+      }
+    };
+    walk(node);
+    const size = (w) => Math.max(1, w.textContent.replace(/[^0-9A-Za-z가-힣]/g, "").length);
+    const total = made.reduce((n, w) => n + size(w), 0);
+    let at = t0;
+    for (const w of made) {
+      const d = ((t1 - t0) * size(w)) / total;
+      words.push({ node: w, a: at, b: at + d, shown: node.dataset.shown !== undefined });
+      at += d;
+    }
+  }
+
+  // data-shown: 첫 화면부터 떠 있다. data-enter: 그 이름의 타격 시각에 꽂힌다.
+  const els = $$(".el").map((node) => ({
+    node,
+    t: node.dataset.shown !== undefined ? -9 : node.dataset.enter ? hitOf[node.dataset.enter].t : TL.chunks[node.dataset.c].start + Number(node.dataset.after ?? 0),
+    slam: node.classList.contains("slam"),
+  }));
+  // 원전 목록: 이름을 부르는 동안 그 줄의 한자가 커지며 빛나고 금빛이 줄을 훑는다. 지나간 줄은 한 걸음 물러났다가 도장이 찍힐 때 함께 밝아진다.
+  const books = $$(".book").map((node) => {
+    const sweep = document.createElement("div");
+    sweep.className = "sweep";
+    node.prepend(sweep);
+    const say = node.querySelector(".say");
+    const c = TL.chunks[say?.dataset.c ?? "bk"]; // 이름을 부르는 세 줄은 bk, 나머지 네 줄은 b4("외 네 권")에서 한꺼번에
+    const [f0, f1] = say ? (say.dataset.span ?? "0,1").split(",").map(Number) : [];
+    return { node, sweep, han: node.querySelector("b"), start: say ? c.start + (c.end - c.start) * f0 : null, end: say ? c.start + (c.end - c.start) * f1 : null };
+  });
+  // 주제 칸: 부르는 동안 한자가 커지며 빛나고, 불린 칸은 밝게 남는다
+  const topics = $$(".topic").map((node) => {
+    const say = node.querySelector(".say");
+    const c = TL.chunks[say.dataset.c];
+    const [f0, f1] = say.dataset.span.split(",").map(Number);
+    return { node, han: node.querySelector("b"), start: c.start + (c.end - c.start) * f0, end: c.start + (c.end - c.start) * f1 };
+  });
+  const naming = TL.chunks.bk.start; // 이름을 부르기 시작하면 불리지 않는 줄은 한 걸음 물러난다
+  const seal = { node: document.querySelector(".seal"), t: hitOf.seal.t };
+  const counts = $$("[data-count]").map((node) => {
+    const owner = node.closest("[data-hit]");
+    const hit = hitOf[owner.dataset.hit];
+    return { node, owner, to: +node.dataset.count, hit, from: Math.max(TL.chunks[hit.id].start, hit.t - 1.25) };
+  });
+
+  // --- 파티클 ---
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const sky = document.getElementById("sky").getContext("2d");
+  const fx = document.getElementById("fx").getContext("2d");
+  const dust = Array.from({ length: 170 }, () => ({ x: rnd() * 1080, y: rnd() * 1920, r: 0.6 + rnd() * 2, p: rnd() * 6.28, s: 0.5 + rnd() * 1.6, v: 4 + rnd() * 14 }));
+  const embers = Array.from({ length: 46 }, () => ({ x: rnd() * 1080, y: rnd() * 1920, r: 1.5 + rnd() * 3, v: 60 + rnd() * 130, w: 20 + rnd() * 50, f: 0.4 + rnd() * 1.2, p: rnd() * 6.28 }));
+  // 쿵마다 터지는 조각들(방향·빠르기는 미리 정해 둔다 — 같은 시각은 언제나 같은 화면)
+  const bursts = TL.hits.map((h) => ({
+    ...h, x: 540, y: 960,
+    bits: Array.from({ length: h.power >= 1 ? 110 : h.power >= 0.5 ? 50 : 26 }, () => ({ a: rnd() * 6.2832, v: (h.power >= 1 ? 500 : h.power >= 0.5 ? 380 : 260) + rnd() * (h.power >= 1 ? 1500 : h.power >= 0.5 ? 800 : 500), r: 1.5 + rnd() * (h.power >= 1 ? 6 : h.power >= 0.5 ? 4 : 3), life: 0.6 + rnd() * 0.9, hot: rnd() < 0.35 })),
+  }));
+
+  function drawSky(t) {
+    sky.clearRect(0, 0, 1080, 1920);
+    for (const s of dust) {
+      sky.globalAlpha = 0.15 + 0.5 * (0.5 + 0.5 * Math.sin(s.p + t * s.s));
+      sky.fillStyle = s.r > 2 ? "#f5c66a" : "#ebe7dc";
+      sky.beginPath();
+      sky.arc(s.x, (s.y - t * s.v + 1920 * 8) % 1920, s.r, 0, 6.2832);
+      sky.fill();
+    }
+    // 아래에서 피어오르는 불티
+    for (const e of embers) {
+      const y = 1920 - ((e.y + t * e.v) % 2000);
+      const k = clamp((1920 - y) / 1920);
+      sky.globalAlpha = 0.55 * (1 - k) * (0.6 + 0.4 * Math.sin(e.p + t * 3));
+      sky.fillStyle = "#ff9d5c";
+      sky.beginPath();
+      sky.arc(e.x + Math.sin(e.p + t * e.f) * e.w, y, e.r * (1 - 0.5 * k), 0, 6.2832);
+      sky.fill();
+    }
+    sky.globalAlpha = 1;
+  }
+
+  function drawFx(t) {
+    fx.clearRect(0, 0, 1080, 1920);
+    let flash = 0, sx = 0, sy = 0;
+    for (const b of bursts) {
+      const tau = t - b.t;
+      if (tau < 0 || tau > 1.6) continue;
+      const big = b.power >= 0.5; // 둥글게 퍼지는 쿵(큰 것·중간), 아니면 줄을 따라 번지는 짧은 타격
+      const size = b.power >= 1 ? 1 : 0.5; // 중간 쿵은 절반 크기
+      flash += (big ? 0.5 * size * size : 0.08) * b.power * Math.exp(-tau * 10);
+      const amp = (big ? 30 * size : 6) * b.power * Math.exp(-tau * 6.5);
+      sx += amp * Math.sin(tau * 62);
+      sy += amp * 0.8 * Math.cos(tau * 53);
+      // 퍼져 나가는 고리
+      const ring = ease(tau / (big ? 0.7 : 0.4));
+      fx.globalAlpha = (big ? 0.7 : 0.4) * (1 - ring);
+      fx.strokeStyle = "#ffe2a3";
+      fx.lineWidth = (big ? 14 : 5) * (1 - ring) + 1;
+      fx.beginPath();
+      fx.ellipse(b.x, b.y, (big ? 80 + 1000 * size * ring : 40 + 420 * ring), (big ? 80 + 1000 * size * ring : 40 + 420 * ring) * (big ? 1 : 0.22), 0, 0, 6.2832);
+      fx.stroke();
+      for (const p of b.bits) {
+        const life = clamp(tau / p.life);
+        if (life >= 1) continue;
+        const d = (p.v * (1 - Math.exp(-3.2 * tau))) / 3.2; // 빨리 튀어 나갔다가 느려진다
+        fx.globalAlpha = Math.pow(1 - life, 1.6);
+        fx.fillStyle = p.hot ? "#ff9d5c" : "#ffe2a3";
+        fx.beginPath();
+        fx.arc(b.x + Math.cos(p.a) * d * (big ? 1 : 1.6), b.y + Math.sin(p.a) * d * (big ? 1 : 0.35) + 260 * tau * tau, p.r * (1 - 0.6 * life), 0, 6.2832);
+        fx.fill();
+      }
+    }
+    fx.globalAlpha = 1;
+    document.getElementById("flash").style.opacity = Math.min(0.75, flash);
+    document.getElementById("shake").style.transform = `translate(${sx.toFixed(2)}px, ${sy.toFixed(2)}px)`;
+  }
+
+  // t(초)의 화면을 그린다
+  window.seek = (t) => {
+    drawSky(t);
+    drawFx(t);
+    for (const s of scenes) {
+      const out = ease((t - (s.b - 0.2)) / 0.2); // 다음 말이 시작되기 직전까지 화면을 붙들어 둔다
+      s.node.style.visibility = t >= s.a && t < s.b ? "visible" : "hidden";
+      s.node.style.opacity = 1 - out;
+      s.node.style.transform = `translateY(${-50 * out}px) scale(${1 + 0.04 * out})`;
+    }
+    for (const e of els) {
+      const x = (t - e.t) / (e.slam ? 0.28 : 0.5);
+      e.node.style.opacity = clamp(x * (e.slam ? 4 : 1.6));
+      e.node.style.transform = e.slam ? `translateX(${(1 - back(x)) * -260}px)` : `translateY(${(1 - ease(x)) * 50}px)`;
+    }
+    for (const w of words) {
+      const on = t >= w.a && t < w.b, done = t >= w.b;
+      const pulse = on ? Math.sin(Math.PI * clamp((t - w.a) / Math.max(0.12, w.b - w.a))) : 0;
+      w.node.style.color = on ? "#ffe2a3" : done ? "#ffffff" : w.shown ? "rgba(235,231,220,.8)" : "rgba(235,231,220,.34)";
+      w.node.style.transform = `translateY(${-10 * pulse}px) scale(${1 + 0.13 * pulse})`;
+      w.node.style.textShadow = on ? `0 0 ${28 + 30 * pulse}px rgba(245,198,106,${0.55 + 0.4 * pulse})` : "none";
+    }
+    for (const b of books) {
+      const x = b.start === null ? -1 : (t - b.start) / (b.end - b.start);
+      const on = x >= 0 && x < 1;
+      const pulse = on ? Math.sin(Math.PI * x) : 0;
+      const all = ease((t - seal.t) / 0.25); // 도장이 찍히면 일곱 줄이 함께 밝아진다
+      b.han.style.transform = `scale(${1 + 0.16 * pulse + 0.05 * all * Math.exp(-(t - seal.t) * 4)})`;
+      b.han.style.color = on ? "#fff6dc" : "#ffe2a3";
+      b.han.style.textShadow = on ? `0 0 ${30 + 50 * pulse}px rgba(245,198,106,${0.5 + 0.45 * pulse})` : all > 0 ? `0 0 ${40 * (1 - 0.5 * all)}px rgba(245,198,106,${0.55 * Math.exp(-(t - seal.t) * 2)})` : "none";
+      const away = ease((t - naming) / 0.3);
+      b.han.style.opacity = on ? 1 : 1 - 0.5 * away * (1 - all);
+      b.sweep.style.opacity = on ? 1 : 0;
+      b.sweep.style.backgroundPosition = `${-60 + 220 * x}% 0`;
+    }
+    for (const k of topics) {
+      const x = (t - k.start) / (k.end - k.start);
+      const on = x >= 0 && x < 1, done = x >= 1;
+      const pulse = on ? Math.sin(Math.PI * x) : 0;
+      k.han.style.transform = `scale(${1 + 0.2 * pulse})`;
+      k.han.style.opacity = on || done ? 1 : 0.45;
+      k.han.style.color = on ? "#fff6dc" : "#ffe2a3";
+      k.han.style.textShadow = on ? `0 0 ${30 + 50 * pulse}px rgba(245,198,106,${0.5 + 0.45 * pulse})` : "none";
+      k.node.style.borderColor = `rgba(245,198,106,${on ? 0.9 : done ? 0.45 : 0.18})`;
+      k.node.style.background = on ? "rgba(245,198,106,.14)" : "rgba(11,16,22,.6)";
+    }
+    {
+      const tau = t - seal.t;
+      seal.node.style.opacity = tau < 0 ? 0 : 1;
+      seal.node.style.transform = `rotate(-9deg) scale(${tau < 0 ? 3 : 1 + 2 * Math.exp(-tau * 26) + 0.12 * Math.exp(-tau * 8) * Math.cos(tau * 20)})`;
+    }
+    for (const c of counts) {
+      const k = clamp((t - c.from) / (c.hit.t - c.from));
+      const tau = t - c.hit.t;
+      c.node.textContent = Math.round(c.to * (tau >= 0 || c.to < 10 ? 1 : Math.pow(k, 1.6))).toLocaleString("ko-KR"); // 한 자리 수는 올리지 않는다("1번"이 스쳐 보이지 않게)
+      // 올라가는 동안은 흐릿하고 작게, 쿵 하는 순간 크게 내리꽂혔다가 제자리로
+      const punch = tau >= 0 ? 1 + (c.hit.power >= 1 ? 0.42 : 0.24) * Math.exp(-tau * 9) * Math.cos(tau * 16) : 0.86 + 0.06 * k;
+      c.owner.style.transform = `scale(${punch})`;
+      c.owner.style.opacity = t < c.from ? 0 : tau >= 0 ? 1 : 0.55 + 0.25 * k;
+      c.owner.style.filter = tau >= 0 ? "none" : `blur(${(3 * (1 - k)).toFixed(1)}px)`;
+      c.owner.style.textShadow = tau >= 0 ? `0 0 ${90 * Math.exp(-tau * 3)}px rgba(255,226,163,${0.9 * Math.exp(-tau * 3)})` : "none";
+    }
+  };
+
+  // 쿵이 터지는 자리: 그 글자의 한가운데(움직임을 뺀 제자리에서 잰다)
+  function measure() {
+    for (const n of $$("#shake, .scene, .el, [data-hit], .book b, .topic b")) { n.style.transform = "none"; n.style.filter = "none"; }
+    for (const b of bursts) {
+      const node = document.querySelector(`[data-hit="${b.id}"]`);
+      // 칸이 아니라 글자가 차지한 자리를 잰다(칸은 줄 끝까지 뻗어 있다)
+      const range = document.createRange();
+      range.selectNodeContents(node.classList.contains("book") ? node.querySelector("b") : node.querySelector("[data-count]") ?? node);
+      const r = range.getBoundingClientRect(), s = document.getElementById("stage").getBoundingClientRect();
+      b.x = r.left - s.left + r.width / 2;
+      b.y = r.top - s.top + r.height / 2;
+    }
+  }
+
+  window.ready = document.fonts.ready.then(() => {
+    for (const c of counts) c.node.textContent = c.to.toLocaleString("ko-KR"); // 다 올라간 너비로 자리를 잰다
+    measure();
+    seek(0);
+  });
+  const fixed = new URLSearchParams(location.search).get("t");
+  window.ready.then(() => {
+    if (fixed !== null) return seek(+fixed);
+    if (window.__render) return;
+    const start = performance.now();
+    const loop = () => {
+      seek(((performance.now() - start) / 1000) % (TL.duration + 1));
+      requestAnimationFrame(loop);
+    };
+    loop();
+  });
+</script>
+</body>
+</html>

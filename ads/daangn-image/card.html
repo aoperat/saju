@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<title>당근 이미지 소재 (1080×1080)</title>
+<!--
+  당근 피드용 정사각 이미지 세 장. 주소 끝에 ?v=a | b | c 를 붙여 고른다. node ads/daangn-image/build.mjs 로 PNG 를 뽑는다.
+  a 질문으로 시작(이직)  b 무료를 크게  c 물을 수 있는 주제
+  적은 사실의 근거: 무료 질문 2번은 .env.local 의 CONSULT_LIMIT_PER_DAY, 주제는 src/data/consultTopics.js, 2027년은 丁未년.
+-->
+<style>
+  :root { --paper:#f6efe1; --paper2:#ece2cd; --ink:#1d1a16; --sub:#6b6256; --red:#c8402b; --gold:#f5c66a; --gold-hi:#ffe2a3; --night:#0b1016; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:1080px; height:1080px; overflow:hidden; }
+  body { font-family:"Noto Serif KR","Batang",serif; }
+  .card { display:none; position:relative; width:1080px; height:1080px; padding:92px 88px; flex-direction:column; }
+  body[data-v="a"] .a, body[data-v="b"] .b, body[data-v="c"] .c { display:flex; }
+  .paper { background:radial-gradient(120% 90% at 30% 20%, #fbf6ea 0%, var(--paper) 50%, var(--paper2) 100%); color:var(--ink); }
+  .night { background:radial-gradient(120% 80% at 50% 30%, #18222f 0%, var(--night) 60%, #06080c 100%); color:#ebe7dc; }
+  .eyebrow { font-size:40px; font-weight:600; color:var(--sub); letter-spacing:.02em; }
+  .night .eyebrow { color:#a9a493; }
+  h1 { font-weight:900; letter-spacing:-.03em; line-height:1.2; }
+  .free { display:inline-block; background:var(--red); color:#fff; font-weight:800; padding:6px 26px 10px; }
+  .foot { margin-top:auto; display:flex; align-items:flex-end; justify-content:space-between; }
+  .foot p { font-size:38px; line-height:1.5; color:var(--sub); font-weight:500; }
+  .night .foot p { color:#a9a493; }
+  .foot b { color:var(--ink); font-weight:800; }
+  .night .foot b { color:var(--gold-hi); }
+  /* 네 기둥 표시: 사주라는 것이 한눈에 보이게 */
+  .pillars { display:flex; gap:10px; }
+  .pillars span { width:64px; padding:12px 0; border:3px solid currentColor; font-size:40px; font-weight:700; line-height:1.25; text-align:center; }
+  .seal { color:var(--red); }
+  .night .seal { color:var(--gold); }
+
+  /* a */
+  .a h1 { font-size:128px; margin-top:44px; }
+  .a .ans { margin-top:52px; font-size:60px; font-weight:700; line-height:1.45; }
+
+  /* b */
+  .b { align-items:flex-start; }
+  .b h1 { font-size:104px; margin-top:40px; }
+  .b .big { margin-top:26px; font-size:300px; font-weight:900; line-height:1; color:var(--gold-hi); letter-spacing:-.04em; }
+  .b .ans { margin-top:30px; font-size:52px; font-weight:600; line-height:1.5; }
+
+  /* c */
+  .c h1 { font-size:104px; margin-top:36px; }
+  .chips { margin-top:54px; display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px; }
+  .chips span { border:3px solid var(--ink); font-size:54px; font-weight:800; text-align:center; padding:28px 0 32px; background:rgba(255,255,255,.45); }
+  .chips span.on { background:var(--ink); color:var(--paper); }
+  .c .ans { margin-top:48px; font-size:54px; font-weight:700; }
+</style>
+</head>
+<body>
+  <!-- a: 질문으로 시작 -->
+  <section class="card paper a">
+    <p class="eyebrow">2027년 정미년을 앞두고</p>
+    <h1>내년에<br />이직해도<br />될까요?</h1>
+    <p class="ans">내 사주로 <span class="free">무료</span>로 물어보세요</p>
+    <div class="foot">
+      <p>생년월일만 넣으면 바로<br /><b>가입 없이 · 무료 질문 2번</b></p>
+      <div class="pillars seal"><span>時<br />柱</span><span>日<br />柱</span><span>月<br />柱</span><span>年<br />柱</span></div>
+    </div>
+  </section>
+
+  <!-- b: 무료를 크게 -->
+  <section class="card night b">
+    <p class="eyebrow">생년월일만 넣으면 바로</p>
+    <h1>내 사주 풀이</h1>
+    <p class="big">무료</p>
+    <p class="ans">궁금한 것 두 가지도 무료로 물어보세요</p>
+    <div class="foot" style="width:100%">
+      <p>가입 없이 · 앱 설치 없이<br /><b>고전 원문을 근거로 풀어 드립니다</b></p>
+      <div class="pillars seal"><span>時<br />柱</span><span>日<br />柱</span><span>月<br />柱</span><span>年<br />柱</span></div>
+    </div>
+  </section>
+
+  <!-- c: 물을 수 있는 주제 -->
+  <section class="card paper c">
+    <p class="eyebrow">사주로 물어보세요</p>
+    <h1>요즘 무엇이<br />제일 궁금하세요?</h1>
+    <div class="chips">
+      <span class="on">이직</span><span>돈</span><span>궁합</span>
+      <span>이사</span><span>관계</span><span>내년 운</span>
+    </div>
+    <p class="ans">두 가지까지 <span class="free">무료</span></p>
+    <div class="foot">
+      <p><b>가입 없이</b> · 생년월일만 넣으면 바로</p>
+    </div>
+  </section>
+<script>
+  document.body.dataset.v = new URLSearchParams(location.search).get("v") || "a";
+</script>
+</body>
+</html>
