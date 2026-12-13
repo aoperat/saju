@@ -18,7 +18,7 @@ function h(tag, props = {}, ...kids) {
 }
 
 const won = (n) => `${Number(n).toLocaleString("ko-KR")}원`;
-const fmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+const fmt = new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 const when = (iso) => (iso ? fmt.format(new Date(iso)) : "-");
 function ago(iso) {
   const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
