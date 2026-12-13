@@ -122,6 +122,67 @@ describe("입금 알림 글 읽기", () => {
   });
 });
 
+describe("국민은행 입금 문자 읽기", () => {
+  // 실제로 받은 모양: [Web발신] [KB]12/13 22:00 123456**789 이종환77 입금 1
+  const kb = (tail, br = "\n") => ["[Web발신]", "[KB]12/13 22:00", "123456**789", ...tail].join(br);
+
+  it("이름·입금·금액 자리를 읽는다(금액에 '원'이 없고, 줄바꿈이든 빈칸이든 같다)", () => {
+    for (const br of ["\n", "\r\n", " "]) {
+      expect(read(kb(["홍길동37", "입금", WON], br))).toEqual({ kind: "deposit", name: "홍길동37", amount: PRICE });
+      expect(read(kb(["홍길동37", "입금", "1"], br))).toEqual({ kind: "deposit", name: "홍길동37", amount: 1 });
+      expect(read(kb(["홍길동37", "전자금융입금", WON, "잔액1,045,000"], br))).toEqual({ kind: "deposit", name: "홍길동37", amount: PRICE });
+    }
+    expect(read(kb(["홍길동37", "입금", `${WON}원`, "잔액 1,045,000원"]))).toEqual({ kind: "deposit", name: "홍길동37", amount: PRICE });
+    expect(read(kb(["홍길동37", "입금", WON]).replace("[Web발신]\n", ""))).toEqual({ kind: "deposit", name: "홍길동37", amount: PRICE });
+  });
+
+  it("이름 칸에 금액을 적어 넣고 조금만 보낸 문자는 발급으로 읽지 않는다", () => {
+    for (const name of [`가나12 ${PRICE}원`, `가나12 ${WON}`, `가나12 입금 ${PRICE}`, `가나12 입금 ${PRICE} 잔액9999`, `가나12\n입금\n${PRICE}\n잔액9999`, `${PRICE}원 가나12`, `가나12 ${PRICE}원 받았`, `가나12 ${PRICE}원 [KB]`])
+      for (const tail of [["입금", "1"], ["입금", "1", "잔액20,000"]]) expect(read(kb([name, ...tail])).kind, name).toBe("unclear");
+  });
+
+  it("국민은행 글은 정한 모양이 아니면 다른 은행 글처럼 읽지 않는다", () => {
+    expect(read(kb(["가나12", `${WON}원을 받았어요`])).kind).toBe("unclear");
+    expect(read(kb(["가나12", "입금", WON, "1"])).kind).toBe("unclear");
+    expect(read(kb(["가나12", "입금", "9999999999999991"])).kind).toBe("unclear");
+    expect(read(kb(["가나12", "입금", WON, "잔액1"])).kind).toBe("unclear");
+    expect(read(`가나12 ${WON}원 입금 [KB]`).kind).toBe("unclear");
+  });
+
+  it("길어서 잘린 글은 진짜 금액이 빠졌을 수 있어 발급으로 읽지 않는다", () => {
+    const name = `가나12 입금 ${PRICE}` + " ".repeat(NOTICE_MAX_CHARS);
+    expect(read(kb([name, "입금", "1"])).kind).toBe("unclear");
+    expect(read(`가나12님이 ${WON}원을 보냈어요${" ".repeat(NOTICE_MAX_CHARS)}1원`).kind).toBe("unclear");
+  });
+
+  it("빈칸이 길게 이어진 글도 금방 읽는다", () => {
+    const sp = (n) => " ".repeat(n);
+    const t = performance.now();
+    read(`[KB]12/13 22:00 1${sp(60)}입금 1${sp(30)}잔액${sp(30)}1${sp(60)}x`);
+    expect(performance.now() - t).toBeLessThan(200);
+  });
+
+  it("나간 돈과 취소된 입금은 발급으로 읽지 않는다", () => {
+    for (const kind of ["출금", "입금취소", "취소입금", "입금정정"]) expect(read(kb(["가나12", kind, WON])).kind, kind).toBe("unclear");
+    expect(read(kb(["김철수", "출금", WON]))).toEqual({ kind: "ignore" });
+  });
+
+  it("이름이 다른 입금은 상품 값일 때만 남긴다", () => {
+    expect(read(kb(["김철수", "입금", WON]))).toMatchObject({ kind: "no_label", amount: PRICE });
+    expect(read(kb(["홍길동", "전자금융입금", WON, "잔액1,045,000"]))).toMatchObject({ kind: "no_label", amount: PRICE });
+    expect(read(kb(["김철수", "입금", "30,000"]))).toEqual({ kind: "ignore" });
+    // 모양이 바뀌어 자리를 못 읽어도 상품 값이 보이는 입금은 남긴다
+    expect(read(kb(["입금", WON, "홍길동"]))).toMatchObject({ kind: "no_label", amount: PRICE });
+    // 이름이 '출금'인 손님의 입금도 남긴다
+    expect(read(kb(["홍출금", "입금", WON]))).toMatchObject({ kind: "no_label", amount: PRICE });
+  });
+
+  it("인증번호 같은 다른 문자는 버린다", () => {
+    expect(read("[Web발신]\n[KB국민은행] 인증번호 [123456]를 입력해 주세요")).toEqual({ kind: "ignore" });
+    expect(read("[Web발신]\n[KB] 인증번호 123456")).toEqual({ kind: "ignore" });
+  });
+});
+
 describe("입금 알림으로 발급하기", () => {
   let dir;
   let passes;
@@ -148,6 +209,16 @@ describe("입금 알림으로 발급하기", () => {
     const mine = orders.look(order.id, order.key);
     expect(mine.status).toBe("paid");
     expect(passes.get(mine.code)).toBeTruthy();
+  });
+
+  it("국민은행 문자로 발급하고, 이름 칸에 금액을 적은 1원 입금으로는 발급하지 않는다", () => {
+    const { order } = orders.create({ depositor: "홍길동" });
+    const sms = (name, won) => ({ text: `[Web발신]\n[KB]12/13 22:00\n123456**789\n${name}\n입금\n${won}` });
+    expect(post("/api/pass/deposit/notice", sms(`${order.depositor} ${PRICE}원`, "1")).body.reason).toBe("unread");
+    expect(post("/api/pass/deposit/notice", sms(order.depositor, "1")).body.reason).toBe("none");
+    expect(orders.look(order.id, order.key).status).toBe("waiting");
+    expect(post("/api/pass/deposit/notice", sms(order.depositor, WON)).body).toEqual({ ok: true, matched: true });
+    expect(orders.look(order.id, order.key).status).toBe("paid");
   });
 
   it("같은 알림이 두 번 와도 이용권은 한 장만 나가고, 두 번째는 운영자가 보게 남는다", () => {

@@ -135,7 +135,8 @@ export function createOrderApi({ orders, limiter, tries, secret = "", maxWaiting
           // 같은 글을 두 칸에 넣어 보내도 한 번만 본다(금액이 둘로 세어지지 않게)
           const parts = [...new Set([body.title, body.subtitle, body.body, body.message, body.text].filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim()))];
           if (!parts.length) return { ...err(400, "invalid_request", "알림 글이 없습니다."), event: "notice empty" };
-          out = orders.notice(parts.join("\n").slice(0, NOTICE_MAX_CHARS));
+          // 한 글자 더 넘겨서, 잘린 글인지 읽는 쪽이 알게 한다
+          out = orders.notice(parts.join("\n").slice(0, NOTICE_MAX_CHARS + 1));
         } else {
           out = orders.deposit({ name: body?.name, amount: body?.amount, txId: body?.txId });
         }
