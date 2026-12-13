@@ -5,6 +5,7 @@ import { formToInput, todayKst } from "../saju/report.js";
 import { computeChart, bornInSummerTime, SUPPORTED_YEARS } from "../saju/chart.js";
 import PassBox from "./PassBox.jsx";
 import { loadPassCode, savePassCode, passHeaders, passDay, PASS_EVENT } from "../saju/passClient.js";
+import { track } from "../saju/trackClient.js";
 import "./motion/cosmos.css";
 
 // 철학관식 상담: 추천 질문 또는 직접 쓴 질문을 보내면 /api/consult 가 풀이로 답한다.
@@ -600,6 +601,7 @@ const Consult = ({ chart }) => {
         return;
       }
 
+      track("consult");
       scrollTo.current = true;
       setMessages((prev) => [
         ...prev,

@@ -1,7 +1,7 @@
 // 이용권 관리 페이지의 요청 처리(화면은 admin/public). 운영 서버와 같은 이용권 폴더(PASS_STORE_DIR)를 쓴다.
 //   POST /api/login                {password}     로그인(쿠키를 받는다)
 //   POST /api/logout
-//   GET  /api/state                               주문·맞추지 못한 입금·이용권·매출
+//   GET  /api/state                               주문·맞추지 못한 입금·이용권·매출·유입(광고 표시값별 방문~입금)
 //   POST /api/orders/confirm       {id}           입금을 확인했다 → 이용권 발급
 //   POST /api/orders/cancel        {id}           입금 전 주문 취소
 //   POST /api/unmatched/settle     {id}           맞추지 못한 입금을 처리했다고 표시
@@ -15,6 +15,7 @@
 // - 주문의 key(손님 기기만 아는 값)는 화면에 보내지 않는다.
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { ORDER_ID_PATTERN } from "../server/pass/orders.js";
+import { summarize } from "../server/track.js";
 import { PASS_CODE_PATTERN, PASS_PLANS, DEFAULT_PASS_PLAN, normalizePassCode } from "../src/data/passPlans.js";
 
 export const ADMIN_PASSWORD_MIN = 12;
@@ -22,6 +23,8 @@ export const SESSION_HOURS = 12;
 export const ADMIN_MAX_BODY_BYTES = 4096;
 /** 직접 발급할 때 받는 범위 */
 export const ISSUE_LIMITS = { questions: [1, 999], days: [1, 365], price: [0, 1_000_000] };
+/** 유입 표에 보여 주는 기간(오늘까지 며칠) */
+export const TRACK_DAYS = 7;
 export const DEFAULT_ADMIN_HOSTS = ["localhost:8788", "127.0.0.1:8788"];
 const LOGIN_FAIL_LIMIT = 10;
 const LOGIN_FAIL_WINDOW_MS = 15 * 60 * 1000;
@@ -53,12 +56,13 @@ export function readCookie(header, name) {
  * @param {object} deps
  * @param {ReturnType<import("../server/pass/orders.js").createOrderStore>} deps.orders
  * @param {ReturnType<import("../server/pass/store.js").createPassStore>} deps.passes
+ * @param {ReturnType<import("../server/track.js").createTracker>|null} [deps.tracker] 유입 기록(TRACK_STORE_DIR). 없으면 유입 표를 보여 주지 않는다.
  * @param {string} deps.password ADMIN_PASSWORD(12자 이상)
  * @param {string[]} [deps.hosts] 받는 주소(Host 머리글 값). 다른 Host 로 온 요청은 거절한다.
  * @param {() => number} [deps.now]
  * @param {(ms: number) => void} [deps.wait] 중지·연장이 운영 서버의 쓰기와 엇갈렸는지 다시 볼 때 잠깐 기다린다
  */
-export function createAdminApp({ orders, passes, password, hosts = DEFAULT_ADMIN_HOSTS, now = () => Date.now(), wait = () => {} }) {
+export function createAdminApp({ orders, passes, tracker = null, password, hosts = DEFAULT_ADMIN_HOSTS, now = () => Date.now(), wait = () => {} }) {
   const allowed = new Set(hosts.map((x) => x.toLowerCase()));
   if (typeof password !== "string" || password.length < ADMIN_PASSWORD_MIN) throw new Error(`ADMIN_PASSWORD 는 ${ADMIN_PASSWORD_MIN}자 이상이어야 합니다.`);
   const want = digest(password);
@@ -87,7 +91,11 @@ export function createAdminApp({ orders, passes, password, hosts = DEFAULT_ADMIN
 
   const state = () => {
     const t = now();
-    const all = orders.list().map(strip);
+    const listed = orders.list();
+    const all = listed.map(strip);
+    // 유입: 기록과 같은 기간(한국 날짜)에 신청한 주문을 표시값별로 함께 센다
+    const trackFrom = kstDayStart(t) - (TRACK_DAYS - 1) * 86_400_000;
+    const track = tracker ? { days: TRACK_DAYS, rows: summarize(tracker.read(TRACK_DAYS), listed.filter((o) => Date.parse(o.createdAt ?? "") >= trackFrom)) } : null;
     const plist = passes.list();
     return {
       now: new Date(t).toISOString(),
@@ -103,6 +111,7 @@ export function createAdminApp({ orders, passes, password, hosts = DEFAULT_ADMIN
       passCount: plist.length,
       broken: passes.broken(),
       sales: { today: sales(plist, kstDayStart(t)), month: sales(plist, kstMonthStart(t)) },
+      track,
     };
   };
 

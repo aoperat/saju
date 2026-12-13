@@ -11,6 +11,7 @@
     "build:sources": "node scripts/build-reading-index.mjs",
     "serve": "node server/index.mjs",
     "pass": "node scripts/pass.mjs",
+    "track": "node scripts/track.mjs",
     "start": "vite build && node server/index.mjs"
   },
   "dependencies": {

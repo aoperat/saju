@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BUSINESS } from "../data/business.js";
 import { PASS_PLANS, DEFAULT_PASS_PLAN, formatWon } from "../data/passPlans.js";
+import { track } from "../saju/trackClient.js";
 import { loadOrder, saveOrder, ordersOpen, createOrder, fetchOrder, cancelOrder, orderDeadline, passUsable } from "../saju/orderClient.js";
 import { loadPassCode, savePassCode, PASS_EVENT } from "../saju/passClient.js";
 import { closeInfo } from "../pages/route.js";
@@ -156,6 +157,7 @@ const BuyBox = ({ manual }) => {
   // 처음: 진행 중인 주문이 있으면 그 상태를, 없으면 이 서버가 신청을 받는지 확인한다
   useEffect(() => {
     let stop = false;
+    track("buy"); // 이용권 안내를 열어 봤다
     (async () => {
       const open = await ordersOpen().catch(() => false);
       if (stop) return;

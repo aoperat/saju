@@ -20,6 +20,7 @@ import { createOrderStore } from "./pass/orders.js";
 import { createOrderApi, orderLimits, ORDER_MAX_BODY_BYTES } from "./pass/orderApi.js";
 import { readJsonBody } from "./readJsonBody.js";
 import { createPcNotifier, passNotice } from "./notify.mjs";
+import { createTracker, createTrackApi, trackLimits, TRACK_MAX_BODY_BYTES } from "./track.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const DIST = path.join(ROOT, "dist");
@@ -46,6 +47,7 @@ const env = { ...loadEnvFiles(), ...process.env };
 // 저장 폴더는 서버를 어디서 실행하든 프로젝트 폴더 기준으로 잡는다
 if (env.READING_STORE_DIR) env.READING_STORE_DIR = path.resolve(ROOT, env.READING_STORE_DIR);
 if (env.PASS_STORE_DIR) env.PASS_STORE_DIR = path.resolve(ROOT, env.PASS_STORE_DIR);
+if (env.TRACK_STORE_DIR) env.TRACK_STORE_DIR = path.resolve(ROOT, env.TRACK_STORE_DIR);
 
 const PORT = Number(env.PORT || 8787);
 const HOST = env.HOST || "127.0.0.1";
@@ -72,6 +74,11 @@ const orderApi = createOrderApi({
   secret: env.PASS_DEPOSIT_SECRET || "",
 });
 const consult = createConsultGate({ service: createConsultService({ getEnv: () => env }), limiter: consultLimiter, passes });
+// 유입 측정: TRACK_STORE_DIR 을 정했을 때만 받는다. 기록에는 일의 종류와 광고 표시값만 남긴다.
+const trackApi = createTrackApi({
+  tracker: env.TRACK_STORE_DIR ? createTracker(env.TRACK_STORE_DIR) : null,
+  limiter: createRateLimiter(trackLimits(env)),
+});
 const passCodeOf = (req) => (typeof req.headers["x-saju-pass"] === "string" ? req.headers["x-saju-pass"] : undefined);
 
 const TYPES = {
@@ -206,6 +213,12 @@ async function passRoute(req, res, url) {
   sendJson(res, out.status, out.body);
 }
 
+async function trackRoute(req, res) {
+  const body = req.method === "POST" ? await readJsonBody(req, TRACK_MAX_BODY_BYTES) : null;
+  const out = trackApi.handle({ method: req.method, body, key: clientKey(req) });
+  sendJson(res, out.status, out.body);
+}
+
 function staticRoute(req, res, pathname) {
   if (req.method !== "GET" && req.method !== "HEAD") {
     res.writeHead(405, { Allow: "GET, HEAD" });
@@ -267,6 +280,7 @@ const server = http.createServer(async (req, res) => {
     if (pathname === "/api/consult") return await consultRoute(req, res);
     if (pathname === "/api/report") return await reportRoute(req, res);
     if (pathname.startsWith("/api/pass/")) return await passRoute(req, res, url);
+    if (pathname === "/api/track") return await trackRoute(req, res);
     if (pathname.startsWith("/api/")) return fail(res, 404, "not_found", "없는 주소입니다.");
     return staticRoute(req, res, pathname);
   } catch {
@@ -289,6 +303,7 @@ server.listen(PORT, HOST, () => {
   log(`  한 해 리포트 미리보기 ${REPORT_PREVIEW ? "켬" : "끔"}`);
   log(`  상담 제한(무료): 접속 주소당 하루 ${consultLimiter.perKey}회, 하루 전체 ${consultLimiter.stats().daily}회 · 이용권 ${passes.enabled ? "받음" : "안 받음"}`);
   if (passes.enabled) log(`  이용권 신청 받음 · 입금 통지 주소 ${orderApi.depositOpen ? "켬" : "끔(운영자 명령으로 확인)"} · PC 알림 ${env.PC_NOTIFY === "1" ? "켬" : "끔"}`);
+  log(`  유입 측정 ${trackApi.enabled ? "켬" : "끔(TRACK_STORE_DIR 없음)"}`);
   if (orderApi.secretTooShort) log("  PASS_DEPOSIT_SECRET 이 너무 짧아(32자 미만) 입금 통지 주소를 닫아 두었습니다.");
 });
 for (const sig of ["SIGINT", "SIGTERM"])

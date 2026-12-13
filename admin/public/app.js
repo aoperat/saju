@@ -191,6 +191,17 @@ function renderPasses() {
   $("pass-count").textContent = `${last.passCount}개${!q && last.passCount > 50 ? " · 최근 50개" : ""}`;
 }
 
+const TRACK_COLS = [["visit", "방문"], ["chart", "명식"], ["reading", "풀이"], ["consult", "상담"], ["buy", "안내"], ["order", "신청"], ["paid", "입금"]];
+/** 유입 표. 유입 기록을 붙이지 않은 서버면(track 이 null) 구역을 숨긴다. */
+function renderTrack(track) {
+  $("track-section").hidden = !track;
+  if (!track) return;
+  $("track-days").textContent = `최근 ${track.days}일`;
+  const head = h("tr", {}, h("th", {}, "source / medium / campaign / content"), TRACK_COLS.map(([, title]) => h("th", {}, title)), h("th", {}, "매출"));
+  const rows = track.rows.map((r) => h("tr", {}, h("td", {}, r.label), TRACK_COLS.map(([k]) => h("td", {}, String(r[k]))), h("td", {}, won(r.revenue))));
+  $("track").replaceChildren(h("thead", {}, head), h("tbody", {}, rows.length ? rows : h("tr", {}, h("td", { colspan: TRACK_COLS.length + 2 }, "아직 기록이 없습니다."))));
+}
+
 /** lists 가 false 면 요약·제목만 고친다(입력칸을 쓰는 동안에도 새 주문 수는 보이게) */
 function render(s, lists = true) {
   const stat = (title, value, sub) => h("div", { class: "stat" }, h("span", { class: "stat-title" }, title), h("strong", {}, value), sub ? h("span", { class: "stat-sub" }, sub) : null);
@@ -215,6 +226,7 @@ function render(s, lists = true) {
   fill("expired", s.expired, (o) => orderCard(o, { issueLabel: "늦은 입금 발급" }), "기한이 지난 주문이 없습니다.");
   fill("paid", s.paid.slice(0, 10), paidCard, "아직 발급한 주문이 없습니다.");
   renderPasses();
+  renderTrack(s.track);
   const form = $("issue-form");
   if (!form.dataset.filled) {
     $("issue-questions").value = s.plan.questions;

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef, useMemo } from "react";
 import { computeChart, bornInSummerTime, SUPPORTED_YEARS } from "./saju/chart.js";
 import { buildReport, formToInput, todayKst } from "./saju/report.js";
 import { toReadingRequest } from "./saju/readingRequest.js";
+import { track } from "./saju/trackClient.js";
 import ProductRecommendation from "./components/ProductRecommendation.jsx";
 import ChartDetails from "./components/ChartDetails.jsx";
 import Consult from "./components/Consult.jsx";
@@ -158,6 +159,7 @@ const App = () => {
       return;
     }
     setFormError(null);
+    track("chart"); // 명식을 계산했다는 사실만 센다(명식은 보내지 않는다)
     setPendingSaju(report.saju);
     setLoading(true);
     setLoadingStep(0);
@@ -187,6 +189,7 @@ const App = () => {
     } catch {
       next = { status: "error", message: "풀이 서버에 연결하지 못했습니다." };
     }
+    if (next.status === "done") track("reading");
     if (seq !== readingSeq.current) return; // 그 사이 다른 명식으로 넘어갔다
     setReading(next);
     // 기록은 지금도 켜져 있고, 그 항목이 지워지지 않았을 때만 덧붙인다

@@ -5,6 +5,8 @@ WORKDIR /app
 COPY package.json ./
 COPY src/data/passPlans.js src/data/passPlans.js
 COPY server/pass server/pass
+# 주문 저장소가 유입 측정의 표시값 검사(cleanSource)를 쓴다
+COPY server/track.js server/track.js
 COPY admin admin
 ENV NODE_ENV=production PASS_STORE_DIR=/data/passes HOST=0.0.0.0 PORT=8788
 USER node

@@ -16,6 +16,7 @@ npm run dev      # Vite 개발 서버 http://localhost:9111 — /api/* 도 운�
 npm test         # vitest (tests/**/*.test.js)
 npm run serve    # 운영 서버(dist/ 를 내보내고 /api/* 처리). 기본 127.0.0.1:8787
 npm run pass -- issue --note "메모"   # 이용권 발급. orders / paid <주문번호|입금자> 등은 scripts/pass.mjs
+npm run track -- --days 7            # 유입 측정 결과(광고 표시값별 방문~입금). 관리 페이지에도 같은 표가 있다
 node scripts/build-topic-index.mjs   # reference/text → server/reading/topicPassages.js
 docker compose up -d --build         # 이용권 관리 페이지 saju-admin (http://localhost:8788, 이 PC 에서만)
 ```
@@ -59,6 +60,7 @@ docker compose up -d --build         # 이용권 관리 페이지 saju-admin (ht
   - `orderApi.js` `/api/pass/*` 창구
   - `notice.js` 은행 앱 입금 알림 글 해석
   - `desk.js` 코드 확인·시도 제한
+- **`server/track.js`** 유입 측정(`TRACK_STORE_DIR` 을 정했을 때만). 화면(`src/saju/trackClient.js`)이 광고 주소의 utm 값과 일의 종류만 `POST /api/track` 으로 알리고, 신청·입금은 주문에 적힌 표시값으로 센다. 접속 주소·명식·질문은 남기지 않는다.
 - **`server/index.mjs`** 운영 서버. **`vite.config.js`** 개발 서버에 같은 /api 를 붙임. **`api/reading.js`** Vercel 함수(풀이만).
 - **`admin/`** 이용권 관리 페이지(Docker `saju-admin`). 운영 서버와 같은 `.data/passes` 를 쓴다.
 - **`reference/`** 원전 텍스트(위키문헌 전사본, 1926 활자본 판독본)와 OCR. 내용은 `reference/README.md`.

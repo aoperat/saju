@@ -8,7 +8,7 @@ function readingApiDev(mode) {
     name: "saju-reading-api-dev",
     apply: "serve",
     configureServer(server) {
-      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_", "REPORT_", "PASS_"]);
+      const fileEnv = loadEnv(mode, process.cwd(), ["ANTHROPIC_", "READING_", "CONSULT_", "REPORT_", "PASS_", "TRACK_"]);
       const getEnv = () => ({ ...fileEnv, ...process.env });
       const send = (res, status, body) => {
         res.statusCode = status;
@@ -95,6 +95,24 @@ function readingApiDev(mode) {
           send(res, out.status, out.body);
         } catch {
           fail(res, 500, "server", "이용권 서버 오류입니다.");
+        }
+      });
+      // 유입 측정(운영 서버와 같은 코드. TRACK_STORE_DIR 을 정했을 때만)
+      let trackApi;
+      server.middlewares.use("/api/track", async (req, res) => {
+        try {
+          const { createTracker, createTrackApi, trackLimits, TRACK_MAX_BODY_BYTES } = await server.ssrLoadModule("/server/track.js");
+          const { createRateLimiter } = await server.ssrLoadModule("/server/rateLimit.js");
+          const dir = getEnv().TRACK_STORE_DIR;
+          trackApi ??= createTrackApi({ tracker: dir ? createTracker(dir) : null, limiter: createRateLimiter(trackLimits(getEnv())) });
+          const out = trackApi.handle({
+            method: req.method,
+            body: req.method === "POST" ? await readBody(req, TRACK_MAX_BODY_BYTES) : null,
+            key: req.socket.remoteAddress || "unknown",
+          });
+          send(res, out.status, out.body);
+        } catch {
+          fail(res, 500, "server", "서버 오류입니다.");
         }
       });
       server.middlewares.use("/api/consult", async (req, res) => {

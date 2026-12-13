@@ -7,6 +7,7 @@
 //   입금 통지는 이 이름과 글자 하나까지 같을 때만 자동으로 맞춘다. 남의 이름으로 미리 신청해 두고
 //   그 사람의 입금을 가로채는 일을 막기 위해서다. 숫자를 빼고 보낸 입금은 운영자가 보고 확인한다.
 // - key 는 주문을 만든 기기만 아는 값이다. 주문 상태와 발급된 코드는 이 값을 가진 요청에만 알려 준다.
+import { cleanSource } from "../track.js";
 import fs from "node:fs";
 import path from "node:path";
 import { createHash, randomBytes, randomInt, timingSafeEqual } from "node:crypto";
@@ -210,7 +211,7 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
      * @returns {{order: object} | {error: "bad_name"|"bad_plan"|"busy"|"name_busy"}}
      *   order.depositor 가 입금할 때 써야 하는 이름이다(적은 이름 + 숫자 두 자리). key 는 만든 기기에 한 번만 돌려준다.
      */
-    create({ depositor, plan = DEFAULT_PASS_PLAN } = {}) {
+    create({ depositor, plan = DEFAULT_PASS_PLAN, src = null } = {}) {
       const p = Object.hasOwn(PASS_PLANS, plan) ? PASS_PLANS[plan] : null;
       if (!p) return { error: "bad_plan" };
       const name = normalizeDepositor(depositor);
@@ -240,6 +241,8 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
         paidAt: null,
         paidBy: null,
         passCode: null,
+        // 어느 광고로 들어온 손님인지(유입 측정용 표시값. 없으면 적지 않는다)
+        ...(cleanSource(src) ? { src: cleanSource(src) } : {}),
       };
       save(order);
       return { order: { ...view(order), key: order.key } };

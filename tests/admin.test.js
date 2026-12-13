@@ -8,6 +8,7 @@ import net from "node:net";
 import { spawn } from "node:child_process";
 import { createAdminApp, readCookie, ADMIN_PASSWORD_MIN, SESSION_HOURS } from "../admin/app.mjs";
 import { PASS_PLANS } from "../src/data/passPlans.js";
+import { createTracker } from "../server/track.js";
 
 const PASSWORD = "correct-horse-battery";
 const PRICE = PASS_PLANS.basic.price;
@@ -322,5 +323,34 @@ describe("쿠키 읽기", () => {
     expect(readCookie("a=1; saju_admin=xyz; b=2", "saju_admin")).toBe("xyz");
     expect(readCookie("xsaju_admin=1", "saju_admin")).toBeNull();
     expect(readCookie(undefined, "saju_admin")).toBeNull();
+  });
+});
+
+describe("관리 페이지 유입 표", () => {
+  it("유입 기록을 붙이지 않았으면 track 은 null", () => {
+    expect(call("GET", "/api/state", null, { cookie: signIn() }).body.track).toBeNull();
+  });
+
+  it("최근 7일의 방문~입금을 광고 표시값별로 보여 준다", () => {
+    const now = () => clock;
+    const tracker = createTracker(path.join(dir, "track"), { now });
+    app = createAdminApp({ orders, passes, tracker, password: PASSWORD, now });
+    const AD = { source: "instagram", medium: "reels", campaign: "open", content: "v1" };
+    const old = orders.create({ depositor: "옛손님", src: AD }).order; // 8일 전 주문은 세지 않는다
+    clock += 8 * 86_400_000;
+    tracker.record("visit", AD);
+    tracker.record("visit", AD);
+    tracker.record("chart", AD);
+    tracker.record("visit", null);
+    const paid = orders.create({ depositor: "홍길동", src: AD }).order;
+    orders.create({ depositor: "김철수" });
+    orders.confirm(paid.id);
+    const { track } = call("GET", "/api/state", null, { cookie: signIn() }).body;
+    expect(track.days).toBe(7);
+    expect(track.rows).toEqual([
+      { label: "instagram / reels / open / v1", visit: 2, chart: 1, reading: 0, consult: 0, buy: 0, order: 1, paid: 1, revenue: PRICE },
+      { label: "(표시 없음)", visit: 1, chart: 0, reading: 0, consult: 0, buy: 0, order: 1, paid: 0, revenue: 0 },
+    ]);
+    expect(old.id).not.toBe(paid.id);
   });
 });

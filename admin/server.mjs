@@ -1,6 +1,6 @@
 // 이용권 관리 페이지 서버. Docker 컨테이너(saju-admin)로 돌린다(docker-compose.yml).
 // 환경 변수: ADMIN_PASSWORD(12자 이상, 필수), PASS_STORE_DIR(이용권 폴더), PORT(기본 8788), HOST(기본 127.0.0.1),
-//   ADMIN_HOSTS(받는 주소, 쉼표로. 기본 localhost:8788,127.0.0.1:8788)
+//   ADMIN_HOSTS(받는 주소, 쉼표로. 기본 localhost:8788,127.0.0.1:8788), TRACK_STORE_DIR(유입 기록 폴더. 없으면 유입 표를 보여 주지 않는다)
 // 기록에는 일어난 일의 종류만 남긴다(이름·코드·비밀번호는 남기지 않는다).
 import http from "node:http";
 import fs from "node:fs";
@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createPassStore, pause } from "../server/pass/store.js";
 import { createOrderStore } from "../server/pass/orders.js";
+import { createTracker } from "../server/track.js";
 import { createAdminApp, ADMIN_MAX_BODY_BYTES, DEFAULT_ADMIN_HOSTS } from "./app.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -33,7 +34,9 @@ const orders = createOrderStore(dir, { passes, staleLockMs: 10 * 60_000 });
 const hosts = (env.ADMIN_HOSTS ? env.ADMIN_HOSTS.split(",") : DEFAULT_ADMIN_HOSTS).map((s) => s.trim()).filter(Boolean);
 let app;
 try {
-  app = createAdminApp({ orders, passes, password: env.ADMIN_PASSWORD, hosts, wait: pause });
+  // 유입 기록은 읽기만 한다(운영 서버가 쓴다). 폴더가 아직 없어도 된다 — 기록이 생기면 보인다.
+  const tracker = env.TRACK_STORE_DIR ? createTracker(path.resolve(env.TRACK_STORE_DIR)) : null;
+  app = createAdminApp({ orders, passes, tracker, password: env.ADMIN_PASSWORD, hosts, wait: pause });
 } catch (e) {
   console.error(e.message);
   process.exit(1);
