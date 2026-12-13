@@ -7,6 +7,9 @@ import { closeInfo } from "../pages/route.js";
 import "./pass.css";
 
 const POLL_MS = 5000;
+// 이체를 마친 뒤 확인까지 보통 걸리는 시간(안내 문구). 신청부터 이만큼 지나면 이름을 다시 확인해 보라고 알린다.
+const USUAL_MINUTES = "1~5분";
+const LATE_MS = 10 * 60 * 1000;
 const plan = PASS_PLANS[DEFAULT_PASS_PLAN];
 // "홍길동37로", "홍길동23으로": 끝 글자를 읽었을 때 받침이 있으면(ㄹ 받침은 빼고) "으로"
 const eulo = (word) => {
@@ -16,6 +19,54 @@ const eulo = (word) => {
   if (n < 0 || n > 11171) return "(으)로";
   return n % 28 === 0 || n % 28 === 8 ? "로" : "으로";
 };
+const clock = (ms) => {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const m = Math.floor(s / 60);
+  return m ? `${m}분 ${String(s % 60).padStart(2, "0")}초` : `${s}초`;
+};
+
+/** 입금을 기다리는 동안 보여 주는 진행 상태. 1초마다 다시 그린다. */
+const WaitStatus = ({ order, lastCheck }) => {
+  const [now, setNow] = useState(() => Date.now());
+  const [shownAt] = useState(() => Date.now()); // 서버가 신청 시각을 주지 않을 때 대신 쓴다
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const since = Date.parse(order.createdAt ?? "") || shownAt;
+  const late = now - since >= LATE_MS;
+  const ago = lastCheck ? Math.max(0, Math.round((now - lastCheck) / 1000)) : null;
+  return (
+    <div className={`pz-wait${late ? " is-late" : ""}`}>
+      <ol className="pz-wait-steps" aria-label="진행 단계">
+        <li className="is-done">신청</li>
+        <li className="is-now" aria-current="step">입금 확인</li>
+        <li>코드 발급</li>
+      </ol>
+      <div className="pz-wait-bar" aria-hidden="true">
+        <span />
+      </div>
+      <p className="pz-wait-main" role="status">
+        {late ? (
+          <>
+            확인이 늦어지고 있습니다. 보내는 사람 이름을 <b>{order.depositor}</b>
+            {eulo(order.depositor)} 바꿔 보내셨는지 확인해 주세요. 확인되는 대로 이 자리에 코드가 나타납니다.
+          </>
+        ) : (
+          <>
+            이체를 마치면 보통 <b>{USUAL_MINUTES}</b> 안에 확인되어, 이 자리에 코드가 바로 나타납니다.
+          </>
+        )}
+      </p>
+      <p className="pz-wait-meta">
+        <span className="pz-wait-dot" aria-hidden="true" />
+        신청한 지 {clock(now - since)}
+        {ago !== null && <> · {ago < 2 ? "방금" : `${ago}초 전`} 확인함</>}
+      </p>
+    </div>
+  );
+};
+
 const bankLine = BUSINESS.bank.account
   ? `${BUSINESS.bank.name} ${BUSINESS.bank.account} · 예금주 ${BUSINESS.bank.holder}`
   : "(입금 계좌를 아직 넣지 않았습니다)";
@@ -36,6 +87,7 @@ const BuyBox = ({ manual }) => {
   // 발급된 코드와 이 기기의 관계. this: 이 코드를 쓰는 중 · other: 다른 이용권을 쓰는 중 · none: 넣은 코드가 없음
   const [device, setDevice] = useState("none");
   const [copied, setCopied] = useState(false);
+  const [lastCheck, setLastCheck] = useState(null); // 서버에서 주문 상태를 마지막으로 받아 온 때
   const alive = useRef(true);
   const missing = useRef(0); // 서버가 "그런 주문 없음"이라고 연달아 답한 횟수
   useEffect(() => {
@@ -87,6 +139,7 @@ const BuyBox = ({ manual }) => {
     if (!alive.current || loadOrder()?.id !== saved.id) return;
     if (out?.order) {
       missing.current = 0;
+      setLastCheck(Date.now());
       return settle(out.order);
     }
     if (out?.error?.code === "no_order" && ++missing.current >= 2) {
@@ -281,12 +334,10 @@ const BuyBox = ({ manual }) => {
           <dt>입금 기한</dt>
           <dd>{orderDeadline(order.expiresAt)}까지</dd>
         </dl>
-        <p className="pz-order-wait" role="status">
-          입금 확인을 기다리는 중입니다. 확인되면 이 자리에 코드가 나타납니다.
-        </p>
+        <WaitStatus order={order} lastCheck={lastCheck} />
         <p className="pz-fine">
           이체할 때 "받는 분에게 표시"(보내는 사람 이름)를 꼭 <b>{order.depositor}</b>
-          {eulo(order.depositor)} 바꿔 주세요. 숫자까지 같아야 바로 확인됩니다.
+          {eulo(order.depositor)} 바꿔 주세요. 숫자까지 같아야 자동으로 확인됩니다.
           이름을 바꾸지 못하고 보냈다면 확인이 늦어질 수 있습니다. 이 화면을 닫아도 같은 기기로 다시 들어오면 이어서 볼 수 있습니다.
         </p>
         {message && (

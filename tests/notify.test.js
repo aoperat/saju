@@ -31,6 +31,12 @@ describe("PC 알림 글", () => {
     expect(passNotice("order new").kind).toBe("order");
   });
 
+  it("새 신청과 사람이 봐야 하는 입금은 알람, 자동 발급은 보통 알림", () => {
+    expect(passNotice("order new").alarm).toBe(true);
+    for (const e of ["notice unread", "notice none", "deposit none", "deposit bad_input", "notice busy", "deposit busy"]) expect(passNotice(e).alarm).toBe(true);
+    for (const e of ["notice matched", "deposit matched"]) expect(passNotice(e).alarm).toBeFalsy();
+  });
+
   it("알릴 일이 아니면 null", () => {
     for (const e of ["notice ignored", "deposit duplicate", "deposit bad_key", "notice bad_body", "notice empty", "toString", "__proto__"]) expect(passNotice(e)).toBeNull();
   });
@@ -128,6 +134,8 @@ describe("토스트 띄우기", () => {
     expect(env.SystemRoot).toBe("C:\\Windows");
     expect(env.SAJU_TOAST_TITLE).toHaveLength(120);
     expect(env.SAJU_TOAST_URL).toBe("http://localhost:8788/");
+    expect(env.SAJU_TOAST_ALARM).toBe("0");
+    expect(toastEnv({ title: "t", body: "b", alarm: true }, {}).SAJU_TOAST_ALARM).toBe("1");
   });
 
   it("실패와 멈춤을 알려 주고, 멈춘 것은 끈다", async () => {

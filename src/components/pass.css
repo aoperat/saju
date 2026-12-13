@@ -77,3 +77,26 @@
 .pz-input.is-name { font-family: inherit; letter-spacing: 0; text-transform: none; }
 .pz-order-name { font-family: var(--cz-mono, monospace); font-size: 17px; color: var(--cz-gold, #f5c66a); user-select: all; }
 .pz-link:disabled { opacity: 0.4; cursor: not-allowed; }
+
+/* 입금 대기 진행 상태 */
+.pz-wait { display: grid; gap: 10px; padding: 12px 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.04); font-size: 13.5px; color: var(--cz-text, #ebe7dc); }
+/* .pz-article ol(세로·번호)보다 앞서도록 .pz-wait 를 붙인다 */
+.pz-wait .pz-wait-steps { display: flex; flex-direction: row; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+.pz-wait-steps li { flex: 1; padding-top: 6px; border-top: 2px solid rgba(255, 255, 255, 0.12); color: rgba(235, 231, 220, 0.45); }
+.pz-wait-steps li.is-done { border-color: rgba(245, 198, 106, 0.55); color: rgba(235, 231, 220, 0.75); }
+.pz-wait-steps li.is-done::before { content: "✓ "; }
+.pz-wait-steps li.is-now { border-color: var(--cz-gold, #f5c66a); color: var(--cz-gold, #f5c66a); font-weight: 600; }
+.pz-wait-bar { position: relative; height: 3px; border-radius: 3px; overflow: hidden; background: rgba(255, 255, 255, 0.08); }
+.pz-wait-bar span { position: absolute; inset: 0 auto 0 0; width: 35%; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--cz-gold, #f5c66a), transparent); animation: pz-sweep 1.8s ease-in-out infinite; }
+.pz-wait-main { margin: 0; line-height: 1.6; }
+.pz-wait-main b { color: var(--cz-gold, #f5c66a); }
+.pz-wait-meta { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 12.5px; color: rgba(235, 231, 220, 0.55); font-variant-numeric: tabular-nums; }
+.pz-wait-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #7ddc9a; animation: pz-pulse 1.6s ease-out infinite; }
+.pz-wait.is-late .pz-wait-dot { background: var(--cz-gold, #f5c66a); animation: none; }
+.pz-wait.is-late .pz-wait-bar span { animation-duration: 3s; }
+@keyframes pz-sweep { from { transform: translateX(-100%); } to { transform: translateX(290%); } }
+@keyframes pz-pulse { 0% { box-shadow: 0 0 0 0 rgba(125, 220, 154, 0.55); } 100% { box-shadow: 0 0 0 7px rgba(125, 220, 154, 0); } }
+@media (prefers-reduced-motion: reduce) {
+  .pz-wait-bar span, .pz-wait-dot { animation: none; }
+  .pz-wait-bar span { width: 100%; opacity: 0.35; }
+}

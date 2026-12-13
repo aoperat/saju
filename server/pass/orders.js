@@ -123,6 +123,7 @@ export function createOrderStore(dir, { passes, now = () => Date.now(), lockWait
     plan: o.plan,
     amount: o.amount,
     depositor: o.depositor,
+    ...(o.createdAt ? { createdAt: o.createdAt } : {}),
     expiresAt: o.expiresAt,
     ...(o.status === "paid" ? { code: o.passCode } : {}),
   });
